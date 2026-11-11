@@ -1081,33 +1081,64 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       };
     }));
   };
-  // STEP 2: Group by normalized label (same meaning, different IRIs)
+  // STEP 2: Group by normalized label or crosswalk group_id
   function acGroupByLabel(items){
     const norm=s=>(s||"").toLowerCase().trim().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s+/g," ");
-    const byLabel={};
+    // First group by crosswalk group_id if present
+    const byGroupId={};
+    const ungrouped=[];
     items.forEach(it=>{
+      let groupId=null;
+      if(it.pfx&&ONTOS[it.pfx]&&ONTOS[it.pfx].classes&&ONTOS[it.pfx].classes[it.code]){
+        const cls=ONTOS[it.pfx].classes[it.code];
+        if(cls.group_id){
+          groupId=cls.group_id;
+          it._groupPreferred=cls.group_preferred;
+          it._groupMembers=cls.group_members||[];
+        }
+      }
+      if(groupId){
+        if(!byGroupId[groupId])byGroupId[groupId]=[];
+        byGroupId[groupId].push(it);
+      }else{
+        ungrouped.push(it);
+      }
+    });
+    // Handle crosswalk groups
+    const res=[];
+    Object.keys(byGroupId).forEach(groupId=>{
+      const group=byGroupId[groupId];
+      if(group.length===1){
+        res.push(group[0]);
+        return;
+      }
+      // Select preferred namespace from crosswalk config
+      const preferred=group[0]._groupPreferred;
+      let winner=group.find(it=>it.pfx===preferred)||group[0];
+      // Collect alternates (other members in group)
+      const alts=group.filter(it=>it!==winner);
+      winner._alts=alts;
+      winner._altCount=alts.length;
+      res.push(winner);
+    });
+    // Handle ungrouped items by label matching
+    const byLabel={};
+    ungrouped.forEach(it=>{
       const key=norm(it.label);
       if(key){
         if(!byLabel[key])byLabel[key]=[];
         byLabel[key].push(it);
       }
     });
-    const res=[];
     Object.keys(byLabel).forEach(label=>{
       const group=byLabel[label];
       if(group.length===1){
         res.push(group[0]);
         return;
       }
-      // Winner selection (no hard-coded lists yet, will add preferred list):
-      // 1. TODO: Check preferred list from value_scopes.yaml
-      // 2. BFO aligned ontologies (check bfo status in catalog.json)
-      // 3. First alphabetically
-      let winner=group[0];
-      // For now: alphabetically until we load preferred list
+      // For ungrouped: alphabetically first wins
       group.sort((a,b)=>(a.pfx||"").localeCompare(b.pfx||""));
-      winner=group[0];
-      // Mark as grouped with alternates
+      const winner=group[0];
       winner._alts=group.slice(1);
       winner._altCount=group.length-1;
       res.push(winner);
@@ -1237,7 +1268,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     }
     acChoosing=true;acClose();render();setTimeout(function(){acChoosing=false;},0);
   };
-  function acRender(){acEnsure();if(!acItems.length){acEl.innerHTML='<div class="acempty">no matches \u2014 keep typing</div>';acEl.classList.add("show");acPlace();return;}let s="";acItems.forEach((it,i)=>{const lab=esc(it.label||it.code);const code=(it.code&&it.code!==it.label)?'<span class="acc">'+esc(it.code)+'</span>':"";const altChip=it._altCount?'<span class="acalt" data-i="'+i+'">+'+it._altCount+' namespace'+(it._altCount>1?'s':'')+'</span>':"";s+='<div class="acrow'+(i===acIdx?' sel':'')+'" data-i="'+i+'"><span class="acl">'+lab+'</span>'+code+altChip+'</div>';});acEl.innerHTML=s;acEl.classList.add("show");acPlace();}
+  function acRender(){acEnsure();if(!acItems.length){acEl.innerHTML='<div class="acempty">no matches \u2014 keep typing</div>';acEl.classList.add("show");acPlace();return;}let s="";acItems.forEach((it,i)=>{const lab=esc(it.label||it.code);const code=(it.code&&it.code!==it.label)?'<span class="acc">'+esc(it.code)+'</span>':"";let altChip="";if(it._altCount&&it._alts&&it._alts.length>0){const firstAlt=it._alts[0];const altLabel=firstAlt.pfx+":"+(firstAlt.code||"");altChip='<span class="acalt" data-i="'+i+'">also '+esc(altLabel)+(it._altCount>1?' +'+it._altCount:' ')+'</span>';}s+='<div class="acrow'+(i===acIdx?' sel':'')+'" data-i="'+i+'"><span class="acl">'+lab+'</span>'+code+altChip+'</div>';});acEl.innerHTML=s;acEl.classList.add("show");acPlace();}
   let acSrvTok=0,acSrvTimer=null;
   function acServer(){if(!acTarget)return;const pfx=acPrefix,kind=acKind,q=(acTarget.value||"").trim();if(!ONTOS[pfx]||!ONTOS[pfx].searchable)return;const tok=++acSrvTok;
     _papi("/api/refsearch?prefix="+encodeURIComponent(pfx)+"&kind="+(kind==="rel"?"prop":"class")+"&q="+encodeURIComponent(q)+"&limit=50").then(d=>{if(tok!==acSrvTok||!acTarget||acPrefix!==pfx)return;const add=(d.results||[]).map(x=>({code:x.code,label:x.label||x.code,lc:(x.label||"").toLowerCase(),cc:(x.code||"").toLowerCase(),pfx:pfx}));const merged=acDedupByIRI(add.concat(acItems));acItems=merged.slice(0,60);if(acIdx<0&&acItems.length)acIdx=0;acRender();}).catch(()=>{});}

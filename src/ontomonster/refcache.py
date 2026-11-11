@@ -30,6 +30,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -37,6 +38,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+import yaml
 
 from .ontology_loader import _parse_file
 
@@ -73,6 +75,71 @@ _CAT_STR = [
     "updated_at",
 ]
 _CAT_INT = ["n_classes", "n_props", "version", "mtime", "size"]
+
+
+# Crosswalk state: maps (namespace_pair, label) to group_id
+_CROSSWALK_CACHE = {}
+_CROSSWALK_REPORT = {
+    "linked": {},
+    "skipped": {},
+    "unmatched": {},
+}
+
+
+def normalize_label(label: str) -> str:
+    """Normalize label for matching: lowercase, strip spaces/punctuation.
+
+    This function creates a canonical form of a label for comparing
+    terms across ontologies. It removes case, extra whitespace, and
+    most punctuation to find conceptual matches.
+    """
+    if not label:
+        return ""
+    # Convert to lowercase
+    text = label.lower()
+    # Replace punctuation and special chars with spaces
+    text = re.sub(r"[^\w\s]", " ", text)
+    # Collapse multiple spaces to one
+    text = re.sub(r"\s+", " ", text)
+    # Strip leading and trailing spaces
+    return text.strip()
+
+
+def load_value_scopes(ref_root: Path) -> dict:
+    """Load value_scopes.yaml configuration from reference ontology root.
+
+    Returns dict with 'combine' list of namespace combination rules.
+    """
+    config_path = ref_root / "value_scopes.yaml"
+    if not config_path.exists():
+        return {"combine": []}
+    try:
+        with open(config_path, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+            return {"combine": data.get("combine", [])}
+    except Exception as e:  # noqa: BLE001
+        logger.debug("value_scopes: could not load %s: %s", config_path, e)
+        return {"combine": []}
+
+
+def load_crosswalk_overrides(ref_root: Path) -> dict:
+    """Load crosswalk.yaml manual overrides from reference ontology root.
+
+    Returns dict with 'force_link' and 'never_link' lists.
+    """
+    crosswalk_path = ref_root / "crosswalk.yaml"
+    if not crosswalk_path.exists():
+        return {"force_link": [], "never_link": []}
+    try:
+        with open(crosswalk_path, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+            return {
+                "force_link": data.get("force_link", []),
+                "never_link": data.get("never_link", []),
+            }
+    except Exception as e:  # noqa: BLE001
+        logger.debug("crosswalk: could not load %s: %s", crosswalk_path, e)
+        return {"force_link": [], "never_link": []}
 
 
 def _set(**kw):
@@ -264,6 +331,173 @@ def _parse_file_wrapper(args):
     except Exception as e:  # noqa: BLE001
         path_str, _ = args
         return path_str, {"file": Path(path_str).name}, str(e)
+
+
+def build_crosswalk(records: list, value_scopes: dict, overrides: dict,
+                    ref_root: Path) -> dict:
+    """Build crosswalk groups for combined namespaces.
+
+    For each combine rule in value_scopes, link terms by normalized
+    label match. Apply manual overrides from crosswalk.yaml.
+
+    Args:
+        records: List of ontology records with classes
+        value_scopes: Loaded value_scopes.yaml config
+        overrides: Loaded crosswalk.yaml overrides
+        ref_root: Reference ontology root path
+
+    Returns:
+        Dict with crosswalk data and report stats
+    """
+    global _CROSSWALK_CACHE, _CROSSWALK_REPORT
+
+    _CROSSWALK_CACHE = {}
+    _CROSSWALK_REPORT = {"linked": {}, "skipped": {}, "unmatched": {}}
+
+    combine_rules = value_scopes.get("combine", [])
+    if not combine_rules:
+        return {"crosswalk": {}, "report": _CROSSWALK_REPORT}
+
+    # Build index: namespace -> code -> term_data
+    ns_index = {}
+    for rec in records:
+        prefix = rec.get("prefix")
+        if not prefix:
+            continue
+        if prefix not in ns_index:
+            ns_index[prefix] = {}
+        for cls in rec.get("classes", []):
+            code = cls.get("c")
+            label = cls.get("l", code)
+            if code:
+                ns_index[prefix][code] = {
+                    "label": label,
+                    "norm_label": normalize_label(label),
+                    "pfx": prefix,
+                    "code": code,
+                    "iri": cls.get("u", ""),
+                }
+
+    # Process each combine rule
+    for rule in combine_rules:
+        namespaces = rule.get("namespaces", [])
+        if len(namespaces) != 2:
+            continue
+        ns1, ns2 = namespaces[0], namespaces[1]
+        preferred = rule.get("prefer", ns1)
+        on_ambiguous = rule.get("on-ambiguous", "skip")
+
+        if ns1 not in ns_index or ns2 not in ns_index:
+            logger.debug(
+                "crosswalk: namespaces %s and %s not both loaded",
+                ns1, ns2
+            )
+            continue
+
+        # Initialize report
+        rule_key = f"{ns1}+{ns2}"
+        _CROSSWALK_REPORT["linked"][rule_key] = 0
+        _CROSSWALK_REPORT["skipped"][rule_key] = 0
+        _CROSSWALK_REPORT["unmatched"][ns1] = 0
+        _CROSSWALK_REPORT["unmatched"][ns2] = 0
+
+        # Build label index for each namespace
+        label_to_codes_ns1 = {}
+        label_to_codes_ns2 = {}
+
+        for code, term_data in ns_index[ns1].items():
+            norm_label = term_data["norm_label"]
+            if norm_label:
+                label_to_codes_ns1.setdefault(norm_label, []).append(code)
+
+        for code, term_data in ns_index[ns2].items():
+            norm_label = term_data["norm_label"]
+            if norm_label:
+                label_to_codes_ns2.setdefault(norm_label, []).append(code)
+
+        # Match by normalized label
+        matched_labels = set(label_to_codes_ns1.keys()) & set(
+            label_to_codes_ns2.keys()
+        )
+
+        for norm_label in matched_labels:
+            codes_ns1 = label_to_codes_ns1[norm_label]
+            codes_ns2 = label_to_codes_ns2[norm_label]
+
+            # Check for ambiguity (multiple terms with same label in one ns)
+            if len(codes_ns1) > 1 or len(codes_ns2) > 1:
+                if on_ambiguous == "skip":
+                    _CROSSWALK_REPORT["skipped"][rule_key] += max(
+                        len(codes_ns1), len(codes_ns2)
+                    )
+                    continue
+
+            # Match found: create group
+            for code1 in codes_ns1:
+                for code2 in codes_ns2:
+                    # Check never_link overrides
+                    never = False
+                    for override in overrides.get("never_link", []):
+                        if (override.get(ns1) == code1 and
+                            override.get(ns2) == code2):
+                            never = True
+                            break
+                    if never:
+                        continue
+
+                    # Create group ID
+                    group_id = f"xw_{ns1}_{code1}_{ns2}_{code2}"
+
+                    # Store in crosswalk cache
+                    _CROSSWALK_CACHE[(ns1, code1)] = {
+                        "group_id": group_id,
+                        "preferred": preferred,
+                        "members": [(ns1, code1), (ns2, code2)],
+                    }
+                    _CROSSWALK_CACHE[(ns2, code2)] = {
+                        "group_id": group_id,
+                        "preferred": preferred,
+                        "members": [(ns1, code1), (ns2, code2)],
+                    }
+
+                    _CROSSWALK_REPORT["linked"][rule_key] += 1
+
+        # Apply force_link overrides
+        for override in overrides.get("force_link", []):
+            code1 = override.get(ns1)
+            code2 = override.get(ns2)
+            if code1 and code2:
+                if code1 in ns_index[ns1] and code2 in ns_index[ns2]:
+                    group_id = f"xw_{ns1}_{code1}_{ns2}_{code2}_forced"
+                    _CROSSWALK_CACHE[(ns1, code1)] = {
+                        "group_id": group_id,
+                        "preferred": preferred,
+                        "members": [(ns1, code1), (ns2, code2)],
+                    }
+                    _CROSSWALK_CACHE[(ns2, code2)] = {
+                        "group_id": group_id,
+                        "preferred": preferred,
+                        "members": [(ns1, code1), (ns2, code2)],
+                    }
+                    _CROSSWALK_REPORT["linked"][rule_key] += 1
+
+        # Count unmatched
+        all_matched_ns1 = {
+            k[1] for k in _CROSSWALK_CACHE.keys() if k[0] == ns1
+        }
+        all_matched_ns2 = {
+            k[1] for k in _CROSSWALK_CACHE.keys() if k[0] == ns2
+        }
+        _CROSSWALK_REPORT["unmatched"][ns1] = len(ns_index[ns1]) - len(
+            all_matched_ns1
+        )
+        _CROSSWALK_REPORT["unmatched"][ns2] = len(ns_index[ns2]) - len(
+            all_matched_ns2
+        )
+
+    logger.info("Crosswalk report: %s", json.dumps(_CROSSWALK_REPORT))
+
+    return {"crosswalk": _CROSSWALK_CACHE, "report": _CROSSWALK_REPORT}
 
 
 # Build.
@@ -583,6 +817,45 @@ def build(
             except Exception:  # noqa: BLE001
                 rec["classes"], rec["props"] = [], []
         out.append(rec)
+
+    # 4) Build crosswalk for namespace combination (if configured)
+    t_crosswalk_start = time.time()
+    if sources_yaml_data and parse:
+        # Determine reference root from sources
+        ref_root = None
+        if sources:
+            first_path = Path(sources[0]["path"])
+            ref_root = first_path.parent
+
+        if ref_root:
+            value_scopes = load_value_scopes(ref_root)
+            overrides = load_crosswalk_overrides(ref_root)
+
+            if value_scopes.get("combine"):
+                crosswalk_data = build_crosswalk(
+                    out, value_scopes, overrides, ref_root
+                )
+
+                # Add group_id to each term's classes
+                for rec in out:
+                    prefix = rec.get("prefix")
+                    if not prefix:
+                        continue
+                    classes_with_groups = []
+                    for cls in rec.get("classes", []):
+                        code = cls.get("c")
+                        if code and (prefix, code) in _CROSSWALK_CACHE:
+                            xw_data = _CROSSWALK_CACHE[(prefix, code)]
+                            cls["group_id"] = xw_data["group_id"]
+                            cls["group_preferred"] = xw_data["preferred"]
+                            cls["group_members"] = xw_data["members"]
+                        classes_with_groups.append(cls)
+                    rec["classes"] = classes_with_groups
+
+                logger.debug(
+                    "Crosswalk phase: %.3fs",
+                    time.time() - t_crosswalk_start
+                )
 
     t_end = time.time()
     logger.debug("Records phase: %.3fs", t_end - t_records_start)
