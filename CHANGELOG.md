@@ -19,22 +19,23 @@ your computer.
   label matching (case, spaces, punctuation ignored).
 - Crosswalk builder: links terms at cache build time, stores group IDs
   and member information in merged catalog.
-- Preferred namespace selection: each rule specifies preferred namespace
-  (e.g., QUDT unit preferred over UO for units of measurement).
+- Primary/alternate namespace selection: each rule specifies primary 
+  namespace (shown in label) and alternate namespace (shown in chip).
+  Example: QUDT unit (primary) and UO (alternate) for units of measurement.
 - Ambiguity handling: automatically skips labels that match multiple
   terms in one namespace (configurable per rule).
 - Manual override file (crosswalk.yaml): force specific pairs to link
   or prevent automatic linking.
 - Picker integration: combined terms show as single row labeled from
-  preferred namespace, with "also ns:code" chip for alternate namespaces.
+  primary namespace, with "also ns:code" chip for alternate namespaces.
 - Click chip to expand alternates and select specific namespace.
 - Stored values: real IRI of chosen member (never rewritten).
 - Optional exactMatch export: switch on row to write skos:exactMatch
   triple from chosen term to twin (planned).
 - Report on build: linked, skipped, unmatched counts for each namespace
   pair logged at INFO level.
-- First combination rule: UO + QUDT units, prefer unit (QUDT more
-  widely accepted).
+- First combination rule: UO + QUDT units, unit (primary) and uo 
+  (alternate), QUDT more widely accepted as gold standard.
 
 **Prefix Alignment for Reference Ontologies**
 - Reference ontologies now use declared prefix from sources.yaml as

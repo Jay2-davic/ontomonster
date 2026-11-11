@@ -380,21 +380,31 @@ def build_crosswalk(records: list, value_scopes: dict, overrides: dict,
 
     # Process each combine rule
     for rule in combine_rules:
-        namespaces = rule.get("namespaces", [])
-        if len(namespaces) != 2:
-            continue
-        ns1, ns2 = namespaces[0], namespaces[1]
-        preferred = rule.get("prefer", ns1)
+        # Read primary and alternate from config (new format)
+        primary = rule.get("primary")
+        alternate = rule.get("alternate")
+
+        if not primary or not alternate:
+            # Fallback to legacy format for compatibility
+            namespaces = rule.get("namespaces", [])
+            if len(namespaces) != 2:
+                continue
+            primary = rule.get("prefer", namespaces[0])
+            alternate = [ns for ns in namespaces if ns != primary][0] if len(namespaces) == 2 else None
+            if not alternate:
+                continue
+
+        ns1, ns2 = primary, alternate
         on_ambiguous = rule.get("on-ambiguous", "skip")
 
         if ns1 not in ns_index or ns2 not in ns_index:
             logger.debug(
-                "crosswalk: namespaces %s and %s not both loaded",
+                "crosswalk: primary %s and alternate %s not both loaded",
                 ns1, ns2
             )
             continue
 
-        # Initialize report
+        # Initialize report (use sorted key for consistency)
         rule_key = f"{ns1}+{ns2}"
         _CROSSWALK_REPORT["linked"][rule_key] = 0
         _CROSSWALK_REPORT["skipped"][rule_key] = 0
@@ -448,15 +458,15 @@ def build_crosswalk(records: list, value_scopes: dict, overrides: dict,
                     # Create group ID
                     group_id = f"xw_{ns1}_{code1}_{ns2}_{code2}"
 
-                    # Store in crosswalk cache
+                    # Store in crosswalk cache (ns1 is primary)
                     _CROSSWALK_CACHE[(ns1, code1)] = {
                         "group_id": group_id,
-                        "preferred": preferred,
+                        "primary": ns1,
                         "members": [(ns1, code1), (ns2, code2)],
                     }
                     _CROSSWALK_CACHE[(ns2, code2)] = {
                         "group_id": group_id,
-                        "preferred": preferred,
+                        "primary": ns1,
                         "members": [(ns1, code1), (ns2, code2)],
                     }
 
@@ -471,12 +481,12 @@ def build_crosswalk(records: list, value_scopes: dict, overrides: dict,
                     group_id = f"xw_{ns1}_{code1}_{ns2}_{code2}_forced"
                     _CROSSWALK_CACHE[(ns1, code1)] = {
                         "group_id": group_id,
-                        "preferred": preferred,
+                        "primary": ns1,
                         "members": [(ns1, code1), (ns2, code2)],
                     }
                     _CROSSWALK_CACHE[(ns2, code2)] = {
                         "group_id": group_id,
-                        "preferred": preferred,
+                        "primary": ns1,
                         "members": [(ns1, code1), (ns2, code2)],
                     }
                     _CROSSWALK_REPORT["linked"][rule_key] += 1
@@ -847,7 +857,7 @@ def build(
                         if code and (prefix, code) in _CROSSWALK_CACHE:
                             xw_data = _CROSSWALK_CACHE[(prefix, code)]
                             cls["group_id"] = xw_data["group_id"]
-                            cls["group_preferred"] = xw_data["preferred"]
+                            cls["group_primary"] = xw_data["primary"]
                             cls["group_members"] = xw_data["members"]
                         classes_with_groups.append(cls)
                     rec["classes"] = classes_with_groups

@@ -1093,7 +1093,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
         const cls=ONTOS[it.pfx].classes[it.code];
         if(cls.group_id){
           groupId=cls.group_id;
-          it._groupPreferred=cls.group_preferred;
+          it._groupPrimary=cls.group_primary;
           it._groupMembers=cls.group_members||[];
         }
       }
@@ -1112,9 +1112,9 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
         res.push(group[0]);
         return;
       }
-      // Select preferred namespace from crosswalk config
-      const preferred=group[0]._groupPreferred;
-      let winner=group.find(it=>it.pfx===preferred)||group[0];
+      // Select primary namespace from crosswalk config
+      const primary=group[0]._groupPrimary;
+      let winner=group.find(it=>it.pfx===primary)||group[0];
       // Collect alternates (other members in group)
       const alts=group.filter(it=>it!==winner);
       winner._alts=alts;
