@@ -2380,9 +2380,8 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       else importFiles(grid,"add");}};
     var _rd=document.getElementById("refDir");
     if(_rd)_rd.onchange=e=>{importReferenceFiles(e.target.files,true);e.target.value="";};
-    // REMOVED 2026-11-12: Import Ontology button handler removed (UI element also removed from menu).
-    // Browser caching caused requests to unpredictably route to refcache instead of workspace endpoint.
-    // The importViaBackend() function and /api/import endpoint remain available if needed in future.
+    var _wi=document.getElementById("workspaceImport");
+    if(_wi)_wi.onchange=e=>{const files=[...e.target.files].filter(f=>/\.(ttl|n3|nt|owl|rdf)$/i.test(f.name));if(!files.length){toast("No ontology files (.ttl/.owl/.rdf/.n3/.nt) found");e.target.value="";return;}console.log("Import Ontology: routing to workspace via importViaBackend");files.forEach(f=>importViaBackend(f));e.target.value="";};
   treeEl.addEventListener("input",()=>{wsMarkDirty(true);if(typeof refreshExportBlock==="function")refreshExportBlock();});
   treeEl.addEventListener("change",()=>{wsMarkDirty(true);if(typeof refreshExportBlock==="function")refreshExportBlock();});
   function mergeOnto(o,replace){if(!o||o.error||!o.prefix)return;const nsmap=o.namespaces||{};const byp={};
