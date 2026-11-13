@@ -2935,12 +2935,18 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     g.append("title").text(d=>d.hub?("subclass/subproperty cluster: "+d.cluster):d.ref?("reference: "+(d.tip||d.label)):("subclass/subproperty of: "+d.cluster+"  \u00b7  "+d.label));
     g.filter(d=>!d.hub&&d.term).on("click",(ev,d)=>{ev.stopPropagation();selId=d.term.id;_focusMode="attrs";render();});
     const _Z=_mapNodeScale,_S=_mapSpacing;
+    // SPACING SLIDER controls clustering tightness:
+    // - Low spacing (0.6): Very tight clusters, children close to parent
+    // - High spacing (2.8): Loose clusters, children spread out more
+    // Invert _S so lower values = tighter clustering
+    const clusterTightness=Math.max(0.1,2.0-_S);  // _S=0.6 → tight=1.4, _S=1.0 → tight=1.0, _S=2.8 → tight=-0.8 (clamped to 0.1)
+
     // The "petal" force pulls each member toward its OWN cluster hub (live position). Each cluster
     // then stays a compact blob (a flower petal or a neuron soma). The hubs push each other far
     // apart.
     // IMPROVED: Sibling averaging - children with the same parent are attracted to their average position
     function petalForce(alpha){
-      var k=0.25*_S*alpha;   // INCREASED from 0.15 to 0.25 for stronger pull toward hub
+      var k=(0.15+clusterTightness*0.15)*alpha;   // Spacing-controlled: tight=1.4 → k=0.36, tight=1.0 → k=0.3, tight=0.1 → k=0.165
       // Group siblings by their cluster
       var siblingGroups={};
       for(var i=0;i<nodes.length;i++){
@@ -2958,26 +2964,28 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
           var avgX=0,avgY=0;
           for(var j=0;j<sibs.length;j++){avgX+=sibs[j].x;avgY+=sibs[j].y;}
           avgX/=sibs.length;avgY/=sibs.length;
-          // Pull siblings toward their average (creates clustering)
+          // Pull siblings toward their average (creates clustering) - SPACING CONTROLLED
+          var sibForce=0.3+clusterTightness*0.3;  // tight=1.4 → 0.72, tight=1.0 → 0.6, tight=0.1 → 0.33
           for(var j=0;j<sibs.length;j++){
-            sibs[j].vx-=(sibs[j].x-avgX)*k*0.5;   // INCREASED from 0.3 to 0.5
-            sibs[j].vy-=(sibs[j].y-avgY)*k*0.5;
+            sibs[j].vx-=(sibs[j].x-avgX)*k*sibForce;
+            sibs[j].vy-=(sibs[j].y-avgY)*k*sibForce;
           }
         }
       }
-      // Pull each child toward its hub - STRONGER force
+      // Pull each child toward its hub - SPACING CONTROLLED
+      var hubPull=1.0+clusterTightness*0.7;  // tight=1.4 → 1.98, tight=1.0 → 1.7, tight=0.1 → 1.07
       for(var i=0;i<nodes.length;i++){
         var d=nodes[i];
         if(d.hub)continue;
         var h=hubById[d.cluster];
         if(!h)continue;
-        d.vx-=(d.x-h.x)*k*1.5;   // INCREASED from k to k*1.5 for much stronger pull
-        d.vy-=(d.y-h.y)*k*1.5;
+        d.vx-=(d.x-h.x)*k*hubPull;
+        d.vy-=(d.y-h.y)*k*hubPull;
       }
     }
     bloomSim=d3.forceSimulation(nodes)
-      .force("link",d3.forceLink(links).id(d=>d.id).distance(d=>(d.sub?32:180)*_S*_mapEdge+((d.source&&d.source.r)||0)+((d.target&&d.target.r)||0)).strength(d=>d.sub?1.2:0.08))   // Backbone: SHORTER (64→32) and STRONGER (0.7→1.2) for tight clustering. Between clusters: long and weak.
-      .force("charge",d3.forceManyBody().strength(d=>d.hub?(-1800*_S):(-5*_Z)).distanceMax(3200*_S))   // HUBS repel strongly. Children repel VERY WEAKLY (was -22, now -5) so siblings can cluster tightly.
+      .force("link",d3.forceLink(links).id(d=>d.id).distance(d=>(d.sub?32:180)*_S*_mapEdge+((d.source&&d.source.r)||0)+((d.target&&d.target.r)||0)).strength(d=>d.sub?(0.8+clusterTightness*0.6):0.08))   // Backbone strength SPACING CONTROLLED: tight=1.4 → 1.64, tight=1.0 → 1.4, tight=0.1 → 0.86. Between clusters: long and weak.
+      .force("charge",d3.forceManyBody().strength(d=>d.hub?(-1800*_S):((-3-clusterTightness*4)*_Z)).distanceMax(3200*_S))   // HUBS repel strongly. Children: SPACING CONTROLLED repulsion (tight=1.4 → -8.6, tight=1.0 → -7, tight=0.1 → -3.4) - tighter spacing = more repulsion to prevent overlap.
       .force("collide",d3.forceCollide().radius(d=>d.r+6*_Z).strength(0.95))
       .force("petal",petalForce)
       .force("gx",d3.forceX(cx).strength(d=>d.hub?0.045:0))    // A gentle gravity on the hubs keeps the whole flower centered.
