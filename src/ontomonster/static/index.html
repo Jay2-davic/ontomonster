@@ -2541,11 +2541,12 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
 
   function renderFocusGraph(){const t=current();if(!t){renderMapEmpty();return;}
     const SUB="rdfs:subClassOf";
+    const SUBPROP="rdfs:subPropertyOf";
     mapEl.classList.add("focusmode");
     const W=Math.max(380,(mapEl&&mapEl.clientWidth)||900),H=Math.max(300,(mapEl&&mapEl.clientHeight)||560);
     const nodes=[],edges=[];
     function node(disp,kind,tip,level,isAttr,termId){const fn=fNode(disp);const o={disp:disp,kind:kind,tip:tip||"",level:level,isAttr:!!isAttr,termId:termId||null,lines:fn.lines,r:fn.r*_mapNodeScale,w:fn.w*_mapNodeScale,h:fn.h*_mapNodeScale,_x:0,_y:0};nodes.push(o);return o;}
-    // One node for each term. Each way to reach it (subclass, relation or lateral) uses the SAME
+    // One node for each term. Each way to reach it (subclass/subproperty, relation or lateral) uses the SAME
     // node. The map then stays faithful to the ontology: one term is one node. Reference and
     // lineage nodes with no own id use the IRI as key when there is one. Otherwise they become a
     // plain node.
@@ -2558,21 +2559,21 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       return o;
     }
     const seen={};function once(key){if(seen[key])return false;seen[key]=1;return true;}
-    function parentsOf(term){const out=[];term.children.forEach(c=>{if(c.pred!==SUB)return;const v=(c.val||"").trim();if(!v)return;const ut=ownTermOf(v);out.push({term:ut,disp:ut?(ownLabel(ut)||localOf(ut.name)):(refLabelOf(v)||localOf(v)),kind:ut?"mine":nodeKind(v),tip:ut?tipForTerm(ut):v,iri:ut?null:curieIRI(v)});});return out;}
-    function kidsOf(term){const out=[];terms.forEach(no=>{if(no.id===term.id)return;no.children.forEach(c=>{if(c.pred!==SUB)return;const ut=ownTermOf(c.val);if(ut&&ut.id===term.id)out.push({term:no,disp:(ownLabel(no)||localOf(no.name)),kind:"mine",tip:tipForTerm(no)});});});return out;}
+    function parentsOf(term){const out=[];term.children.forEach(c=>{if(c.pred!==SUB&&c.pred!==SUBPROP)return;const v=(c.val||"").trim();if(!v)return;const ut=ownTermOf(v);out.push({term:ut,disp:ut?(ownLabel(ut)||localOf(ut.name)):(refLabelOf(v)||localOf(v)),kind:ut?"mine":nodeKind(v),tip:ut?tipForTerm(ut):v,iri:ut?null:curieIRI(v),pred:c.pred});});return out;}
+    function kidsOf(term){const out=[];terms.forEach(no=>{if(no.id===term.id)return;no.children.forEach(c=>{if(c.pred!==SUB&&c.pred!==SUBPROP)return;const ut=ownTermOf(c.val);if(ut&&ut.id===term.id)out.push({term:no,disp:(ownLabel(no)||localOf(no.name)),kind:"mine",tip:tipForTerm(no),pred:c.pred});});});return out;}
     const focus=nodeFor(ownLabel(t)||localOf(t.name),"parent",tipForTerm(t)+(attrSummary(t)?"\n\n"+attrSummary(t):""),0,false,t.id,null);
     seen["mine|"+t.id]=1;
     const padX=64,padY=48;
     let _colXOf=null,_colKeyFn=null;   // The code sets this in the hierarchy layout. The routing of shared-split (bus) edges uses it.
     if(_focusMode!=="attrs"){
-      // HIERARCHY: up to 2 levels of superclasses and subclasses (subClassOf) and attributes.
-      parentsOf(t).forEach(p=>{const kp=(p.term?("mine|"+p.term.id):("ref|"+p.disp));if(!once(kp))return;const n1=nodeFor(p.disp,p.kind,p.tip,-1,false,p.term?p.term.id:null,p.term?null:p.iri);edges.push({a:focus,b:n1,rel:"subclass of"});
-        if(p.term)parentsOf(p.term).forEach(g=>{const kg=(g.term?("mine|"+g.term.id):("ref|"+g.disp));if(!once(kg))return;const n2=nodeFor(g.disp,g.kind,g.tip,-2,false,g.term?g.term.id:null,g.term?null:g.iri);edges.push({a:n1,b:n2,rel:"subclass of"});});
+      // HIERARCHY: up to 2 levels of superclasses/superproperties and subclasses/subproperties (subClassOf/subPropertyOf) and attributes.
+      parentsOf(t).forEach(p=>{const kp=(p.term?("mine|"+p.term.id):("ref|"+p.disp));if(!once(kp))return;const n1=nodeFor(p.disp,p.kind,p.tip,-1,false,p.term?p.term.id:null,p.term?null:p.iri);edges.push({a:focus,b:n1,rel:(p.pred===SUBPROP?"subproperty of":"subclass of")});
+        if(p.term)parentsOf(p.term).forEach(g=>{const kg=(g.term?("mine|"+g.term.id):("ref|"+g.disp));if(!once(kg))return;const n2=nodeFor(g.disp,g.kind,g.tip,-2,false,g.term?g.term.id:null,g.term?null:g.iri);edges.push({a:n1,b:n2,rel:(g.pred===SUBPROP?"subproperty of":"subclass of")});});
         else if(_focusToBFO&&p.iri){let prev=n1,lv=-2;_bfoChain(p.iri).forEach(a=>{const ka="ref|"+a.iri;if(!once(ka))return;const _ak=(a.pfx==="cco"?"cco":"other");const na=nodeFor(a.label,_ak,a.iri,lv--,false,null,a.iri);na.pfx=a.pfx;edges.push({a:prev,b:na,rel:"subclass of"});prev=na;});}});
-      kidsOf(t).forEach(c=>{const kc="mine|"+c.term.id;if(!once(kc))return;const n1=nodeFor(c.disp,c.kind,c.tip,1,false,c.term.id,null);edges.push({a:n1,b:focus,rel:"subclass of"});
-        kidsOf(c.term).forEach(g=>{const kg="mine|"+g.term.id;if(!once(kg))return;const n2=nodeFor(g.disp,g.kind,g.tip,2,false,g.term.id,null);edges.push({a:n2,b:n1,rel:"subclass of"});});});
+      kidsOf(t).forEach(c=>{const kc="mine|"+c.term.id;if(!once(kc))return;const n1=nodeFor(c.disp,c.kind,c.tip,1,false,c.term.id,null);edges.push({a:n1,b:focus,rel:(c.pred===SUBPROP?"subproperty of":"subclass of")});
+        kidsOf(c.term).forEach(g=>{const kg="mine|"+g.term.id;if(!once(kg))return;const n2=nodeFor(g.disp,g.kind,g.tip,2,false,g.term.id,null);edges.push({a:n2,b:n1,rel:(g.pred===SUBPROP?"subproperty of":"subclass of")});});});
       const relDrawn={};
-      t.children.forEach(c=>{if(c.pred===SUB||c.pred==="rdfs:label"||c.pred==="skos:definition")return;if(isHiddenTypeRow(c))return;if(isAttrRow(c))return;
+      t.children.forEach(c=>{if(c.pred===SUB||c.pred===SUBPROP||c.pred==="rdfs:label"||c.pred==="skos:definition")return;if(isHiddenTypeRow(c))return;if(isAttrRow(c))return;
         const ot=ownTermOf(c.val);
         if(ot){const ek=t.id+">"+c.pred+">"+ot.id;if(!relDrawn[ek]){relDrawn[ek]=1;const nn=nodeFor(ownLabel(ot)||localOf(ot.name),"mine",tipForTerm(ot),0.6,false,ot.id,null);edges.push({a:focus,b:nn,rel:relName(c.pred),pred:c.pred,dash:true});}return;}
         const pp=parts(c.val);const lit=pp.lit;let disp;if(lit)disp='"'+litDisp(c.val)+'"';else if((c.val||"")===""&&c.dtype)disp="^^"+c.dtype;else disp=childText(c)||pp.local||"(empty)";const na=node(disp,lit?"lit":nodeKind(c.val),childTip(c),0.6,true);edges.push({a:focus,b:na,rel:(c.pred==="rdf:type"?"type":relName(c.pred)),dash:true});});
@@ -2581,7 +2582,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       (function(){const byTid={};nodes.forEach(n=>{if(n.termId)byTid[n.termId]=n;});
         const drawn={};
         nodes.forEach(n=>{if(!n.termId)return;const src=terms.find(x=>x.id===n.termId);if(!src)return;
-          src.children.forEach(c=>{if(c.pred===SUB||c.pred==="rdfs:label"||c.pred==="skos:definition"||c.pred==="rdf:type")return;if(isHiddenTypeRow(c)||isAttrRow(c))return;
+          src.children.forEach(c=>{if(c.pred===SUB||c.pred===SUBPROP||c.pred==="rdfs:label"||c.pred==="skos:definition"||c.pred==="rdf:type")return;if(isHiddenTypeRow(c)||isAttrRow(c))return;
             const ot=ownTermOf(c.val);if(!ot)return;const tgt=byTid[ot.id];if(!tgt||tgt===n)return;
             const ek=n.termId+">"+c.pred+">"+ot.id;if(drawn[ek]||relDrawn[ek])return;drawn[ek]=1;
             edges.push({a:n,b:tgt,rel:relName(c.pred),pred:c.pred,dash:true,lateral:true});});});})();
@@ -2855,14 +2856,15 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     if(!terms.length){renderMapEmpty("no terms yet");return;}
     mapEl.classList.remove("focusmode");
     const SUB="rdfs:subClassOf";
+    const SUBPROP="rdfs:subPropertyOf";
     const W=mapEl.clientWidth||900,H=Math.max(440,mapEl.clientHeight||520);
     const nodeById={},nodes=terms.filter(t=>!_isValueSet(t)&&groupVisible(t.groupId)).map(t=>{const id="own:"+t.id,o={id:id,term:t,label:ownLabel(t)||localOf(t.name),deg:0,hub:false};nodeById[id]=o;return o;});
-    function clusterOf(t){const kids=(t.children||[]);const c=kids.find(x=>x.pred===SUB&&(x.val||"").trim())||kids.find(x=>x.pred==="rdf:type"&&(x.val||"").trim()&&(x.val||"").trim()!=="owl:Class");return c?dispText(c.val):null;}
+    function clusterOf(t){const kids=(t.children||[]);const c=kids.find(x=>(x.pred===SUB||x.pred===SUBPROP)&&(x.val||"").trim())||kids.find(x=>x.pred==="rdf:type"&&(x.val||"").trim()&&(x.val||"").trim()!=="owl:Class");return c?dispText(c.val):null;}
     nodes.forEach(o=>{o.cluster=clusterOf(o.term);});
-    // If the parent of a term (subClassOf, or rdf:type to a class) is one of YOUR terms, anchor the
+    // If the parent of a term (subClassOf/subPropertyOf, or rdf:type to a class) is one of YOUR terms, anchor the
     // term to that real term node. Do not make a hub with the same label. Instances of xxx and
     // subclasses of xxx then stay attached to the one real xxx node (no duplicate "xxx" hub).
-    function _parentRow(t){const k=(t.children||[]);return k.find(x=>x.pred===SUB&&(x.val||"").trim())||k.find(x=>x.pred==="rdf:type"&&(x.val||"").trim()&&!isHiddenTypeRow(x))||null;}
+    function _parentRow(t){const k=(t.children||[]);return k.find(x=>(x.pred===SUB||x.pred===SUBPROP)&&(x.val||"").trim())||k.find(x=>x.pred==="rdf:type"&&(x.val||"").trim()&&!isHiddenTypeRow(x))||null;}
     function _anchorId(t){const c=_parentRow(t);if(!c)return null;const ot=ownTermOf(c.val);return (ot&&nodeById["own:"+ot.id])?("own:"+ot.id):null;}
     const clusters=[],cseen={};nodes.forEach(o=>{if(o.hub||o.cluster==null||_anchorId(o.term))return;if(!cseen[o.cluster]){cseen[o.cluster]=1;clusters.push(o.cluster);}});
     const cidx={};clusters.forEach((c,i)=>cidx[c]=i);const nC=clusters.length;
@@ -2875,13 +2877,13 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     nodes.forEach(o=>{if(o.hub)return;const aid=_anchorId(o.term);
       if(aid&&aid!==o.id){links.push({source:o.id,target:aid,sub:true});o.deg++;nodeById[aid].deg++;}
       else{const h=hubById[o.cluster];if(h){links.push({source:o.id,target:h.id,sub:true});o.deg++;h.deg++;}}});
-    // Relational (non-subclass) edges, drawn DASHED. The targets can be your own terms OR reference
+    // Relational (non-subclass/non-subproperty) edges, drawn DASHED. The targets can be your own terms OR reference
     // classes (for example cco:designates to a CCO class). A reference target gets its own light
     // node. The code builds these only in the mode "all edges". The mode "main edges" shows only
-    // the subclass backbone.
+    // the subclass/subproperty backbone.
     if(_bloomEdgeMode==="all"){
       terms.forEach(t=>{if(_isValueSet(t)||!groupVisible(t.groupId))return;const src="own:"+t.id;if(!nodeById[src])return;
-        (t.children||[]).forEach(c=>{if(c.pred===SUB||c.pred==="rdfs:label"||c.pred==="skos:definition")return;
+        (t.children||[]).forEach(c=>{if(c.pred===SUB||c.pred===SUBPROP||c.pred==="rdfs:label"||c.pred==="skos:definition")return;
           if(isHiddenTypeRow(c))return;
           const v=(c.val||"").trim();if(!v)return;const pp=parts(v);if(pp.lit)return;
           if(c.pred==="rdf:type"&&ownTermOf(v))return;   // A type that points to an own term is the backbone anchor. It is not a separate dashed edge.
@@ -2918,7 +2920,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       .on("mouseover",function(ev,d){var s=nodeById[d.source.id||d.source],t=nodeById[d.target.id||d.target];
         d3.select(this).attr("stroke","var(--focus,#1478c8)").attr("stroke-opacity",1).attr("stroke-width",(d.sub?3:2.2)*_bloomEdgeW);
         g.filter(n=>n===s||n===t).select("circle").attr("stroke","var(--focus,#1478c8)").attr("stroke-width",3.4);
-        var rel=d.rel?relName(d.rel):(d.sub?"subclass of":"related to");
+        var rel=d.rel?relName(d.rel):(d.sub?"subclass/subproperty of":"related to");
         _elt.text(_nlabel(s)+"  "+rel+"  "+_nlabel(t));
         var bb=_elt.node().getBBox();_elab.select("rect").attr("x",bb.x-6).attr("y",bb.y-3).attr("width",bb.width+12).attr("height",bb.height+6);_elab.style("opacity",1);})
       .on("mousemove",function(ev,d){var s=d.source,t=d.target,mx=((s.x+t.x)/2),my=((s.y+t.y)/2)-10;_elab.attr("transform","translate("+mx.toFixed(1)+","+my.toFixed(1)+")");})
@@ -2930,16 +2932,52 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       .attr("stroke",d=>(!d.hub&&d.term&&d.term.id===selId)?"var(--focus,#1478c8)":"var(--panel,#fff)")
       .attr("stroke-width",d=>(!d.hub&&d.term&&d.term.id===selId)?3.2:(d.hub?2.2:1.3));
     g.append("text").text(d=>d.label).attr("y",d=>d.r+(d.hub?13:11)).attr("text-anchor","middle").attr("font-size",d=>Math.round((d.hub?12:10)*Math.min(1.5,Math.max(0.9,_mapNodeScale)))).attr("font-weight",d=>d.hub?"700":"400").attr("fill","var(--ink,#222)").attr("paint-order","stroke").attr("stroke","var(--panel,#fff)").attr("stroke-width",d=>d.hub?"3px":"2.5px").style("pointer-events","none");
-    g.append("title").text(d=>d.hub?("subclass cluster: "+d.cluster):d.ref?("reference: "+(d.tip||d.label)):("subclass of: "+d.cluster+"  \u00b7  "+d.label));
+    g.append("title").text(d=>d.hub?("subclass/subproperty cluster: "+d.cluster):d.ref?("reference: "+(d.tip||d.label)):("subclass/subproperty of: "+d.cluster+"  \u00b7  "+d.label));
     g.filter(d=>!d.hub&&d.term).on("click",(ev,d)=>{ev.stopPropagation();selId=d.term.id;_focusMode="attrs";render();});
     const _Z=_mapNodeScale,_S=_mapSpacing;
     // The "petal" force pulls each member toward its OWN cluster hub (live position). Each cluster
     // then stays a compact blob (a flower petal or a neuron soma). The hubs push each other far
     // apart.
-    function petalForce(alpha){var k=0.15*_S*alpha;for(var i=0;i<nodes.length;i++){var d=nodes[i];if(d.hub)continue;var h=hubById[d.cluster];if(!h)continue;d.vx-=(d.x-h.x)*k;d.vy-=(d.y-h.y)*k;}}
+    // IMPROVED: Sibling averaging - children with the same parent are attracted to their average position
+    function petalForce(alpha){
+      var k=0.15*_S*alpha;
+      // Group siblings by their cluster
+      var siblingGroups={};
+      for(var i=0;i<nodes.length;i++){
+        var d=nodes[i];
+        if(d.hub)continue;
+        var h=hubById[d.cluster];
+        if(!h)continue;
+        if(!siblingGroups[d.cluster])siblingGroups[d.cluster]=[];
+        siblingGroups[d.cluster].push(d);
+      }
+      // Calculate average position for each sibling group and pull toward it
+      for(var cluster in siblingGroups){
+        var sibs=siblingGroups[cluster];
+        if(sibs.length>1){
+          var avgX=0,avgY=0;
+          for(var j=0;j<sibs.length;j++){avgX+=sibs[j].x;avgY+=sibs[j].y;}
+          avgX/=sibs.length;avgY/=sibs.length;
+          // Pull siblings toward their average (creates clustering)
+          for(var j=0;j<sibs.length;j++){
+            sibs[j].vx-=(sibs[j].x-avgX)*k*0.3;
+            sibs[j].vy-=(sibs[j].y-avgY)*k*0.3;
+          }
+        }
+      }
+      // Pull each child toward its hub
+      for(var i=0;i<nodes.length;i++){
+        var d=nodes[i];
+        if(d.hub)continue;
+        var h=hubById[d.cluster];
+        if(!h)continue;
+        d.vx-=(d.x-h.x)*k;
+        d.vy-=(d.y-h.y)*k;
+      }
+    }
     bloomSim=d3.forceSimulation(nodes)
-      .force("link",d3.forceLink(links).id(d=>d.id).distance(d=>(d.sub?64:128)*_S*_mapEdge+((d.source&&d.source.r)||0)+((d.target&&d.target.r)||0)).strength(d=>d.sub?0.7:0.15))   // Backbone: short and strong (petal). Between clusters: long and weak (a thin channel).
-      .force("charge",d3.forceManyBody().strength(d=>d.hub?(-1100*_S):(-22*_Z)).distanceMax(3200*_S))   // HUBS repel strongly, so the blobs stay separate. Members repel barely, so the petals stay tight.
+      .force("link",d3.forceLink(links).id(d=>d.id).distance(d=>(d.sub?64:180)*_S*_mapEdge+((d.source&&d.source.r)||0)+((d.target&&d.target.r)||0)).strength(d=>d.sub?0.7:0.08))   // Backbone: short and strong (petal). Between clusters: LONGER and WEAKER (more flexible non-hierarchy edges).
+      .force("charge",d3.forceManyBody().strength(d=>d.hub?(-1800*_S):(-22*_Z)).distanceMax(3200*_S))   // HUBS repel MORE strongly (was -1100, now -1800), so parent nodes stay far apart. Members repel barely, so the petals stay tight.
       .force("collide",d3.forceCollide().radius(d=>d.r+6*_Z).strength(0.95))
       .force("petal",petalForce)
       .force("gx",d3.forceX(cx).strength(d=>d.hub?0.045:0))    // A gentle gravity on the hubs keeps the whole flower centered.
@@ -3173,10 +3211,10 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     const _mkSeen={};function _mkId(c){return "mk_"+c.replace("#","").toLowerCase();}
     links.forEach(l=>{l._col=_edgeColor(l);const id=_mkId(l._col);if(_mkSeen[id])return;_mkSeen[id]=1;
       defs.append("marker").attr("id",id).attr("viewBox","0 0 8 8").attr("refX",7).attr("refY",4).attr("markerWidth",6.5).attr("markerHeight",6.5).attr("orient","auto").append("path").attr("d","M0,0 L8,4 L0,8 z").attr("fill",l._col);});
-    // A spring for each relationship: subclass and type are tight, cco to a defined node is medium,
+    // A spring for each relationship: subclass, subproperty and type are tight, cco to a defined node is medium,
     // and everything else is very loose.
     function _relClass(l){const p=l.rel||"";
-      if(l.etype==="type"||p==="rdf:type"||p==="rdfs:subClassOf"||/subClassOf$/i.test(p))return "sub";
+      if(l.etype==="type"||p==="rdf:type"||p==="rdfs:subClassOf"||p==="rdfs:subPropertyOf"||/subClassOf$/i.test(p)||/subPropertyOf$/i.test(p))return "sub";
       const tgt=byKey[l.target.id||l.target];
       if(/^cco:/i.test(p)&&tgt&&(tgt.kind==="own"||tgt.kind==="ext"))return "cco";
       return "loose";}
