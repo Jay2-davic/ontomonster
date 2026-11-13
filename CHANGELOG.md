@@ -19,6 +19,16 @@ your computer.
   ontologies should be managed separately in the reference-ontologies
   repository.
 
+**Reference Cache Build Hang Fix**
+- ProcessPoolExecutor now uses `as_completed()` with 120-second global
+  timeout and 5-second per-file timeout to prevent indefinite hangs
+  during "Preparing reference ontologies" phase.
+- Progress logging every 10 seconds shows parsing activity.
+- Files that timeout or error are logged and skipped instead of blocking
+  the entire build.
+- Robust error handling catches TimeoutError and other exceptions to
+  ensure the build completes even with problematic files.
+
 **SHACL Performance and Server Responsiveness Fixes**
 - Pre-flight reference check: Before LinkML/SHACL generation, detects rows
   with unresolved parent, predicate, or value references (prefixes not

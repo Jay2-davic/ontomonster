@@ -33,7 +33,7 @@ import os
 import re
 import threading
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed, TimeoutError
 from pathlib import Path
 
 import pyarrow as pa
@@ -658,26 +658,62 @@ def build(
                         (str(p), p, sha, slug, s, version, size, mtime, declared_pfx)
                     )
 
-            # Parse in parallel
+            # Parse in parallel with timeout to prevent hangs
             parsed_results = {}
             if parse_jobs:
                 paths_with_prefix = [(job[0], job[8]) for job in parse_jobs]
                 with ProcessPoolExecutor(max_workers=MAX_WORKERS) as executor:
-                    for i, (path_str, rec, err) in enumerate(
-                        executor.map(_parse_file_wrapper, paths_with_prefix)
-                    ):
-                        parsed_n += 1
-                        p = Path(path_str)
-                        _set(
-                            phase="parse",
-                            file=p.name,
-                            done=parsed_n,
-                            total=len(parse_jobs),
-                            note="parsing — one-time",
-                        )
-                        if err:
-                            rec["error"] = err
-                        parsed_results[path_str] = rec
+                    # Submit all jobs and track futures
+                    future_to_path = {
+                        executor.submit(_parse_file_wrapper, job): job[0]
+                        for job in paths_with_prefix
+                    }
+
+                    # Process results as they complete with timeout
+                    last_progress = time.time()
+                    for future in as_completed(future_to_path, timeout=120):
+                        path_str = future_to_path[future]
+                        try:
+                            path_str, rec, err = future.result(timeout=5)
+                            parsed_n += 1
+                            p = Path(path_str)
+
+                            # Update progress every 10 seconds to show activity
+                            now = time.time()
+                            if now - last_progress > 10:
+                                logger.info(
+                                    "Parsing progress: %d/%d files (%.1f%%)",
+                                    parsed_n, len(parse_jobs),
+                                    100 * parsed_n / len(parse_jobs)
+                                )
+                                last_progress = now
+
+                            _set(
+                                phase="parse",
+                                file=p.name,
+                                done=parsed_n,
+                                total=len(parse_jobs),
+                                note="parsing — one-time",
+                            )
+                            if err:
+                                rec["error"] = err
+                            parsed_results[path_str] = rec
+                        except TimeoutError:
+                            logger.error(
+                                "Timeout parsing %s - skipping file",
+                                path_str
+                            )
+                            parsed_results[path_str] = {
+                                "error": "Parse timeout after 5 seconds"
+                            }
+                        except Exception as e:
+                            logger.error(
+                                "Error parsing %s: %s",
+                                path_str, e
+                            )
+                            parsed_results[path_str] = {
+                                "error": str(e)
+                            }
 
             # Process all entries (duplicates, unchanged, and parsed)
             for (
