@@ -663,8 +663,8 @@ def build(
                         (str(p), p, sha, slug, s, version, size, mtime, declared_pfx)
                     )
 
-            # Skip files known to cause hangs (temporary workaround)
-            SKIP_FILES = {"zfs.owl"}
+            # Skip files known to cause hangs or parsing errors (temporary workaround)
+            SKIP_FILES = {"zfs.owl", "cto.owl"}
 
             # Parse in parallel with timeout to prevent hangs
             parsed_results = {}
