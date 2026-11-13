@@ -2940,7 +2940,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     // apart.
     // IMPROVED: Sibling averaging - children with the same parent are attracted to their average position
     function petalForce(alpha){
-      var k=0.15*_S*alpha;
+      var k=0.25*_S*alpha;   // INCREASED from 0.15 to 0.25 for stronger pull toward hub
       // Group siblings by their cluster
       var siblingGroups={};
       for(var i=0;i<nodes.length;i++){
@@ -2960,24 +2960,24 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
           avgX/=sibs.length;avgY/=sibs.length;
           // Pull siblings toward their average (creates clustering)
           for(var j=0;j<sibs.length;j++){
-            sibs[j].vx-=(sibs[j].x-avgX)*k*0.3;
-            sibs[j].vy-=(sibs[j].y-avgY)*k*0.3;
+            sibs[j].vx-=(sibs[j].x-avgX)*k*0.5;   // INCREASED from 0.3 to 0.5
+            sibs[j].vy-=(sibs[j].y-avgY)*k*0.5;
           }
         }
       }
-      // Pull each child toward its hub
+      // Pull each child toward its hub - STRONGER force
       for(var i=0;i<nodes.length;i++){
         var d=nodes[i];
         if(d.hub)continue;
         var h=hubById[d.cluster];
         if(!h)continue;
-        d.vx-=(d.x-h.x)*k;
-        d.vy-=(d.y-h.y)*k;
+        d.vx-=(d.x-h.x)*k*1.5;   // INCREASED from k to k*1.5 for much stronger pull
+        d.vy-=(d.y-h.y)*k*1.5;
       }
     }
     bloomSim=d3.forceSimulation(nodes)
-      .force("link",d3.forceLink(links).id(d=>d.id).distance(d=>(d.sub?64:180)*_S*_mapEdge+((d.source&&d.source.r)||0)+((d.target&&d.target.r)||0)).strength(d=>d.sub?0.7:0.08))   // Backbone: short and strong (petal). Between clusters: LONGER and WEAKER (more flexible non-hierarchy edges).
-      .force("charge",d3.forceManyBody().strength(d=>d.hub?(-1800*_S):(-22*_Z)).distanceMax(3200*_S))   // HUBS repel MORE strongly (was -1100, now -1800), so parent nodes stay far apart. Members repel barely, so the petals stay tight.
+      .force("link",d3.forceLink(links).id(d=>d.id).distance(d=>(d.sub?32:180)*_S*_mapEdge+((d.source&&d.source.r)||0)+((d.target&&d.target.r)||0)).strength(d=>d.sub?1.2:0.08))   // Backbone: SHORTER (64→32) and STRONGER (0.7→1.2) for tight clustering. Between clusters: long and weak.
+      .force("charge",d3.forceManyBody().strength(d=>d.hub?(-1800*_S):(-5*_Z)).distanceMax(3200*_S))   // HUBS repel strongly. Children repel VERY WEAKLY (was -22, now -5) so siblings can cluster tightly.
       .force("collide",d3.forceCollide().radius(d=>d.r+6*_Z).strength(0.95))
       .force("petal",petalForce)
       .force("gx",d3.forceX(cx).strength(d=>d.hub?0.045:0))    // A gentle gravity on the hubs keeps the whole flower centered.
