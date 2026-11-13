@@ -91,11 +91,12 @@ def import_project_from_text(text: str, hint: str | None = None) -> dict:
         types = set(g.objects(s, RDF.type))
         if OWL.Ontology in types:
             return False
-        if (
-            OWL.Class in types
-            or RDFS.Class in types
-            or OWL.NamedIndividual in types
-        ):
+        # owl:NamedIndividual takes priority - even if the entity also has
+        # property types (owl:DatatypeProperty, owl:ObjectProperty) which
+        # are normally metadata
+        if OWL.NamedIndividual in types:
+            return True
+        if OWL.Class in types or RDFS.Class in types:
             return True
         return any(t not in META for t in types)
 
