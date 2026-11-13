@@ -236,7 +236,10 @@ def _ttl_workspaces(pr: "Project", taken: set) -> tuple[list, list]:
                     "file": f.name,
                 }
             )
-            logger.debug("ttl: loaded %s -> %d terms", f.name, len(proj.get('terms', [])))
+            logger.debug(
+                "ttl: loaded %s -> %d terms", f.name,
+                len(proj.get('terms', []))
+            )
         except Exception as e:  # noqa: BLE001
             logger.debug("ttl: could not parse %s: %s", f.name, e)
     return out, names
@@ -383,7 +386,10 @@ def _emit_ws(out, pr, org, slug, folder, cand, wdir=None):
                 "folder": folder,
             }
         )
-        logger.debug("org:%s: restored draft %s -> %d terms", org, folder or slug, len(draft['terms']))
+        logger.debug(
+            "org:%s: restored draft %s -> %d terms", org,
+            folder or slug, len(draft['terms'])
+        )
         return True
     try:
         hint = "xml" if cand.suffix.lower() in (".owl", ".rdf") else None
@@ -404,7 +410,10 @@ def _emit_ws(out, pr, org, slug, folder, cand, wdir=None):
                 "file": cand.name,
             }
         )
-        logger.debug("org:%s: loaded %s -> %d terms", org, cand, len(proj.get('terms', [])))
+        logger.debug(
+            "org:%s: loaded %s -> %d terms", org, cand,
+            len(proj.get('terms', []))
+        )
         return True
     except Exception as e:  # noqa: BLE001
         logger.debug("org:%s: could not parse %s: %s", org, cand, e)
@@ -427,7 +436,10 @@ def _org_workspaces(pr: "Project", org: str, taken: set) -> list:
     if not base.is_dir():
         logger.debug("org:%s: folder not found: %s", org, base)
         return out
-    logger.debug("org:%s: scanning %s -> %s", org, base, [p.name for p in sorted(base.iterdir())])
+    logger.debug(
+        "org:%s: scanning %s -> %s", org, base,
+        [p.name for p in sorted(base.iterdir())]
+    )
 
     # 1) Collect drafts from EVERY save location under the org: the save
     # folder of the org (<org>/save), each nested save folder of a
@@ -463,7 +475,10 @@ def _org_workspaces(pr: "Project", org: str, taken: set) -> list:
                     }
                 )
                 taken.add(slug)
-                logger.debug("org:%s: restored '%s' from %s (%d terms)", org, slug, label, len(w['terms']))
+                logger.debug(
+                    "org:%s: restored '%s' from %s (%d terms)", org,
+                    slug, label, len(w['terms'])
+                )
 
     _harvest(base / "save", org + "/save")
     for sub in sorted(
@@ -532,7 +547,10 @@ def _collect_ws(pr, org, d, taken, out, depth=0, is_org_root=False):
                 wdir=d,
             ):
                 taken.add(slug0)
-                logger.debug("org:%s: workspace '%s' (from save draft)", org, d.name)
+                logger.debug(
+                    "org:%s: workspace '%s' (from save draft)", org,
+                    d.name
+                )
             return
 
     # The flat <org>_workspace container has the five files directly in
@@ -823,7 +841,8 @@ async def shutdown():
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    """Serve index.html with aggressive no-cache headers to prevent browser caching."""
+    """Serve index.html with aggressive no-cache headers to prevent
+    browser caching."""
     content = (STATIC / "index.html").read_text(encoding="utf-8")
     return HTMLResponse(
         content=content,

@@ -204,7 +204,10 @@ def _check_row_resolves(
             return False, f"value prefix '{pfx}' not loaded"
 
     # Check valueType (om:valueType)
-    vtype = (c.get("val") or "").strip() if c.get("pred") == "om:valueType" else ""
+    vtype = (
+        (c.get("val") or "").strip()
+        if c.get("pred") == "om:valueType" else ""
+    )
     if vtype and ":" in vtype:
         pfx = vtype.split(":", 1)[0]
         if pfx not in pm:
@@ -822,7 +825,10 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
                         else None
                     )
                     # Use safe literal creation with validation
-                    lit = _safe_literal(_lit_text(v), dturi, tname, p) if dturi else Literal(_lit_text(v))
+                    lit = (
+                        _safe_literal(_lit_text(v), dturi, tname, p)
+                        if dturi else Literal(_lit_text(v))
+                    )
                     if lit:
                         g.add((r, OWL.hasValue, lit))
                 else:
@@ -865,7 +871,8 @@ def export_project(project: dict, onto_dir: Path, export_dir: Path) -> dict:
         project = filtered_project
         unresolved_rows = unresolved
         warnings.append(
-            f"{len(unresolved)} row(s) with unresolved references left out of exports"
+            f"{len(unresolved)} row(s) with unresolved references "
+            f"left out of exports"
         )
 
     # 1. Schema YAML.
@@ -1073,7 +1080,8 @@ def export_workspace(
     if unresolved_rows:
         result["unresolved_rows"] = unresolved_rows
         result["warnings"] = list(art["warnings"]) + [
-            f"{len(unresolved_rows)} row(s) with unresolved references left out"
+            f"{len(unresolved_rows)} row(s) with unresolved "
+            f"references left out"
         ]
 
     if changed:
