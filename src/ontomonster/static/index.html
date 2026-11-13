@@ -1995,11 +1995,13 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   // Project JSON (the whole project).
   function projectData(){return {prefix:userPrefix,iri:userIri,groups:curGroups().map(g=>({id:g.id,name:g.name,collapsed:!!g.collapsed,parentId:g.parentId||null})),terms:terms.map(t=>({name:t.name,groupId:t.groupId||null,children:t.children.map(c=>({pred:c.pred,val:c.val,dtype:c.dtype,dtAuto:c.dtAuto}))}))};}
   async function importViaBackend(file){const rd=new FileReader();rd.onload=async()=>{
-      try{const res=await fetch("/api/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({filename:file.name,text:rd.result})});
+      try{console.log("importViaBackend: importing",file.name,"into workspace via /api/import");
+        const res=await fetch("/api/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({filename:file.name,text:rd.result})});
         const proj=await res.json();
         if(proj.error){alert(proj.name?("Could not import "+file.name+":\n"+proj.error):(file.name+": "+proj.error+(proj.validation?"\n\n"+proj.validation.join("\n"):"")));return;}
         const base=file.name.replace(/\.[^.]+$/,"");const k=workspaces.push({name:base+".ttl",terms:(proj.terms||[]).map(mkTerm),handle:null,prefix:proj.prefix||userPrefix,iri:proj.iri||userIri,dirty:true,groups:[]})-1;
         workspaces[k].terms.forEach(ensureRequired);activateWs(k);renderWsSelect();
+        console.log("importViaBackend: successfully created workspace",base+".ttl","with",proj.terms?.length||0,"terms");
         if(proj.validation)toast("Imported "+file.name+" (LinkML validated)");else toast("Imported "+file.name);
       }catch(e){alert("Importing "+file.name+" needs the Python backend (YAML/OWL/RDF). Run: uvicorn app:app.");}
     };rd.readAsText(file);}
@@ -2374,7 +2376,8 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     var _rd=document.getElementById("refDir");
     if(_rd)_rd.onchange=e=>{importReferenceFiles(e.target.files,true);e.target.value="";};
     var _wi=document.getElementById("workspaceImport");
-    if(_wi)_wi.onchange=e=>{const files=[...e.target.files].filter(f=>/\.(ttl|n3|nt|owl|rdf)$/i.test(f.name));if(!files.length){toast("No ontology files (.ttl/.owl/.rdf/.n3/.nt) found");e.target.value="";return;}files.forEach(f=>importViaBackend(f));e.target.value="";};
+    // Import Ontology button: imports into WORKSPACE via /api/import (NOT refcache)
+    if(_wi)_wi.onchange=e=>{const files=[...e.target.files].filter(f=>/\.(ttl|n3|nt|owl|rdf)$/i.test(f.name));if(!files.length){toast("No ontology files (.ttl/.owl/.rdf/.n3/.nt) found");e.target.value="";return;}console.log("Import Ontology: routing to workspace via importViaBackend");files.forEach(f=>importViaBackend(f));e.target.value="";};
   treeEl.addEventListener("input",()=>{wsMarkDirty(true);if(typeof refreshExportBlock==="function")refreshExportBlock();});
   treeEl.addEventListener("change",()=>{wsMarkDirty(true);if(typeof refreshExportBlock==="function")refreshExportBlock();});
   function mergeOnto(o,replace){if(!o||o.error||!o.prefix)return;const nsmap=o.namespaces||{};const byp={};

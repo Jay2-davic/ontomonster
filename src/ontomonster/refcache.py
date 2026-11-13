@@ -318,9 +318,11 @@ def _parse_file_wrapper(args):
     The argument args is a tuple (path_str, declared_prefix). The
     declared_prefix is the prefix from sources.yaml, or None.
     """
+    path_str = None
     try:
         path_str, declared_prefix = args
         p = Path(path_str)
+        logger.debug("refcache: starting parse of %s", p.name)
         t0 = time.time()
         recs = _parse_file(p, declared_prefix=declared_prefix)
         elapsed = time.time() - t0
@@ -334,7 +336,10 @@ def _parse_file_wrapper(args):
             logger.debug("refcache: parsed %s in %.2fs", p.name, elapsed)
         return path_str, rec, None
     except Exception as e:  # noqa: BLE001
-        path_str, _ = args
+        # If path_str wasn't unpacked yet, get it from args
+        if path_str is None:
+            path_str, _ = args
+        logger.error("refcache: exception parsing %s: %s", Path(path_str).name, str(e))
         return path_str, {"file": Path(path_str).name}, str(e)
 
 
@@ -662,7 +667,8 @@ def build(
             parsed_results = {}
             if parse_jobs:
                 paths_with_prefix = [(job[0], job[8]) for job in parse_jobs]
-                with ProcessPoolExecutor(max_workers=MAX_WORKERS) as executor:
+                executor = ProcessPoolExecutor(max_workers=MAX_WORKERS)
+                try:
                     # Submit all jobs and track futures
                     future_to_path = {
                         executor.submit(_parse_file_wrapper, job): job[0]
@@ -671,49 +677,72 @@ def build(
 
                     # Process results as they complete with timeout
                     last_progress = time.time()
-                    for future in as_completed(future_to_path, timeout=120):
-                        path_str = future_to_path[future]
-                        try:
-                            path_str, rec, err = future.result(timeout=5)
-                            parsed_n += 1
-                            p = Path(path_str)
+                    try:
+                        for future in as_completed(future_to_path, timeout=120):
+                            path_str = future_to_path[future]
+                            try:
+                                path_str, rec, err = future.result(timeout=5)
+                                parsed_n += 1
+                                p = Path(path_str)
 
-                            # Update progress every 10 seconds to show activity
-                            now = time.time()
-                            if now - last_progress > 10:
-                                logger.info(
-                                    "Parsing progress: %d/%d files (%.1f%%)",
-                                    parsed_n, len(parse_jobs),
-                                    100 * parsed_n / len(parse_jobs)
+                                # Update progress every 10 seconds to show activity
+                                now = time.time()
+                                if now - last_progress > 10:
+                                    logger.info(
+                                        "Parsing progress: %d/%d files (%.1f%%)",
+                                        parsed_n, len(parse_jobs),
+                                        100 * parsed_n / len(parse_jobs)
+                                    )
+                                    last_progress = now
+
+                                _set(
+                                    phase="parse",
+                                    file=p.name,
+                                    done=parsed_n,
+                                    total=len(parse_jobs),
+                                    note="parsing — one-time",
                                 )
-                                last_progress = now
-
-                            _set(
-                                phase="parse",
-                                file=p.name,
-                                done=parsed_n,
-                                total=len(parse_jobs),
-                                note="parsing — one-time",
-                            )
-                            if err:
-                                rec["error"] = err
-                            parsed_results[path_str] = rec
-                        except TimeoutError:
-                            logger.error(
-                                "Timeout parsing %s - skipping file",
-                                path_str
-                            )
-                            parsed_results[path_str] = {
-                                "error": "Parse timeout after 5 seconds"
-                            }
-                        except Exception as e:
-                            logger.error(
-                                "Error parsing %s: %s",
-                                path_str, e
-                            )
-                            parsed_results[path_str] = {
-                                "error": str(e)
-                            }
+                                if err:
+                                    rec["error"] = err
+                                parsed_results[path_str] = rec
+                            except TimeoutError:
+                                # Cancel the future to prevent shutdown hang
+                                future.cancel()
+                                logger.error(
+                                    "Timeout parsing %s - cancelling and skipping",
+                                    path_str
+                                )
+                                parsed_results[path_str] = {
+                                    "error": "Parse timeout after 5 seconds"
+                                }
+                            except Exception as e:
+                                logger.error(
+                                    "Error parsing %s: %s",
+                                    path_str, e
+                                )
+                                parsed_results[path_str] = {
+                                    "error": str(e)
+                                }
+                    except TimeoutError:
+                        # Global timeout hit - cancel all remaining futures
+                        logger.warning(
+                            "Global timeout (120s) hit - cancelling remaining futures"
+                        )
+                        for future in future_to_path:
+                            if not future.done():
+                                future.cancel()
+                                path = future_to_path[future]
+                                if path not in parsed_results:
+                                    parsed_results[path] = {
+                                        "error": "Cancelled due to global timeout"
+                                    }
+                                    logger.error(
+                                        "Cancelled parsing %s due to global timeout",
+                                        path
+                                    )
+                finally:
+                    # Don't wait for hung workers - they may be stuck in rdflib
+                    executor.shutdown(wait=False)
 
             # Process all entries (duplicates, unchanged, and parsed)
             for (
