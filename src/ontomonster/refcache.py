@@ -713,8 +713,8 @@ def build(
 
                     # Process results as they complete with timeout
                     last_progress = time.time()
-                    # No global timeout - let all files complete
-                    # Per-file timeout is 60s to handle large OWL files
+                    total_files = len(parse_jobs_sequential) + len(parse_jobs)
+                    # Per-file timeout is 60s to handle OWL files
                     for future in as_completed(future_to_path):
                         path_str = future_to_path[future]
                         try:
@@ -727,8 +727,8 @@ def build(
                             if now - last_progress > 10:
                                 logger.info(
                                     "Parsing progress: %d/%d files (%.1f%%)",
-                                    parsed_n, len(parse_jobs),
-                                    100 * parsed_n / len(parse_jobs)
+                                    parsed_n, total_files,
+                                    100 * parsed_n / total_files
                                 )
                                 last_progress = now
 
@@ -736,7 +736,7 @@ def build(
                                 phase="parse",
                                 file=p.name,
                                 done=parsed_n,
-                                total=len(parse_jobs),
+                                total=total_files,
                                 note="parsing — one-time",
                             )
                             if err:

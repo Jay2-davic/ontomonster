@@ -464,10 +464,9 @@ def owlxml_to_graph(path: Path) -> Graph:
                 if len(props) == 2:
                     g.add((props[0], OWL.inverseOf, props[1]))
 
-            # Clear element to save memory
-            elem.clear()
-            # Note: getprevious() is lxml-specific. ElementTree doesn't support it.
-            # We skip this memory optimization for ElementTree compatibility.
+            # Note: We don't clear elements here because parent elements need
+            # to access their children's attributes. Memory usage is acceptable
+            # for ontology files (typically <10 MB).
 
     if ignored_restrictions > 0:
         logger.debug("OWL/XML: ignored %d class restrictions", ignored_restrictions)
