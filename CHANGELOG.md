@@ -19,15 +19,18 @@ your computer.
   ontologies should be managed separately in the reference-ontologies
   repository.
 
-**Reference Cache Build Hang Fix**
-- ProcessPoolExecutor now uses `as_completed()` with 120-second global
-  timeout and 5-second per-file timeout to prevent indefinite hangs
-  during "Preparing reference ontologies" phase.
+**Reference Cache Build Performance Fix**
+- Fixed regression where 5-second per-file timeout and 120-second global
+  timeout caused ALL reference ontologies (chebi.owl, dron.owl, mondo.owl,
+  etc.) to timeout and be skipped during refcache build.
+- Per-file timeout increased from 5s to 60s to allow large OWL files
+  (50+ MB) sufficient time to parse. Large reference ontologies typically
+  parse in 20-30 seconds.
+- Global timeout removed - all files now get a chance to parse. Only
+  genuinely hung files (>60s) are skipped.
 - Progress logging every 10 seconds shows parsing activity.
 - Files that timeout or error are logged and skipped instead of blocking
   the entire build.
-- Robust error handling catches TimeoutError and other exceptions to
-  ensure the build completes even with problematic files.
 
 **SHACL Performance and Server Responsiveness Fixes**
 - Pre-flight reference check: Before LinkML/SHACL generation, detects rows

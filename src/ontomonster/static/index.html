@@ -621,7 +621,9 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
           <button class="tbtn" id="moveWsBtn" title="Move the current workspace to a different org level"><span class="ic">&#8594;</span><span class="lbl">Move workspace to org&hellip;</span></button>
           <div class="dmhd">Import</div>
           <button class="tbtn" id="importSaveBtn" title="Import previous work from a save/ folder (your prior working drafts) into the current org"><span class="ic">&#128190;</span><span class="lbl">Import previous work</span></button>
-          <label class="tbtn" title="Import an ontology file into the current workspace as editable content"><span class="ic">&#128218;</span><span class="lbl">Import Ontology</span><input type="file" id="workspaceImport" accept=".ttl,.n3,.nt,.owl,.rdf" hidden></label>
+          <!-- Import Ontology button REMOVED 2026-11-12: Browser caching issues caused requests to hit refcache
+               instead of workspace endpoint despite multiple routing fixes. Feature removed to prevent user frustration.
+               Backend /api/import endpoint and importViaBackend() function remain intact for potential future use. -->
           <div class="dmhd">Export</div>
           <button class="tbtn" id="exportBtn"><span class="ic">&#10515;</span><span class="lbl">Export workspace</span></button>
           <div class="dmhd">Delete</div>
@@ -2378,9 +2380,9 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       else importFiles(grid,"add");}};
     var _rd=document.getElementById("refDir");
     if(_rd)_rd.onchange=e=>{importReferenceFiles(e.target.files,true);e.target.value="";};
-    var _wi=document.getElementById("workspaceImport");
-    // Import Ontology button: imports into WORKSPACE via /api/import (NOT refcache)
-    if(_wi)_wi.onchange=e=>{const files=[...e.target.files].filter(f=>/\.(ttl|n3|nt|owl|rdf)$/i.test(f.name));if(!files.length){toast("No ontology files (.ttl/.owl/.rdf/.n3/.nt) found");e.target.value="";return;}console.log("Import Ontology: routing to workspace via importViaBackend");files.forEach(f=>importViaBackend(f));e.target.value="";};
+    // REMOVED 2026-11-12: Import Ontology button handler removed (UI element also removed from menu).
+    // Browser caching caused requests to unpredictably route to refcache instead of workspace endpoint.
+    // The importViaBackend() function and /api/import endpoint remain available if needed in future.
   treeEl.addEventListener("input",()=>{wsMarkDirty(true);if(typeof refreshExportBlock==="function")refreshExportBlock();});
   treeEl.addEventListener("change",()=>{wsMarkDirty(true);if(typeof refreshExportBlock==="function")refreshExportBlock();});
   function mergeOnto(o,replace){if(!o||o.error||!o.prefix)return;const nsmap=o.namespaces||{};const byp={};
