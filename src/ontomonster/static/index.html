@@ -987,7 +987,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     if(!t||!t.children)return;
     // A property term declares its own rdf:type (ObjectProperty and others). Never stamp Class or
     // Individual on it.
-    if(t.children.some(function(c){return c.pred==="rdf:type"&&["ObjectProperty","DatatypeProperty","AnnotationProperty"].indexOf((c.val||"").trim().split(":").pop())>=0;}))return;
+    if(t.children.some(function(c){return c.pred==="rdf:type"&&["ObjectProperty","AnnotationProperty"].indexOf((c.val||"").trim().split(":").pop())>=0;}))return;
     var hasSub=t.children.some(function(c){return c.pred==="rdfs:subClassOf"&&(c.val||"").trim();});
     // An rdf:type that points at a REAL class (not the owl:Class or owl:Thing boilerplate) means
     // that this term is an instance.
@@ -1709,7 +1709,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       const RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#",OWL="http://www.w3.org/2002/07/owl#",RDFS="http://www.w3.org/2000/01/rdf-schema#",SKOS="http://www.w3.org/2004/02/skos/core#";
       const root=doc.documentElement,prefixes={};
       for(const a of Array.from(root.attributes||[])){if(a.name==="xmlns")prefixes[""]=a.value;else if(a.name.indexOf("xmlns:")===0)prefixes[a.name.slice(6)]=a.value;}
-      const PROP=new Set([OWL+"ObjectProperty",OWL+"DatatypeProperty",OWL+"AnnotationProperty",RDF+"Property"]);
+      const PROP=new Set([OWL+"ObjectProperty",OWL+"AnnotationProperty",RDF+"Property"]);
       const CLS=new Set([OWL+"Class",RDFS+"Class",OWL+"NamedIndividual"]);
       function loc(iri){const i=Math.max(iri.lastIndexOf("#"),iri.lastIndexOf("/"));return i>=0?iri.slice(i+1):iri;}
       function nsf(iri){const i=Math.max(iri.lastIndexOf("#"),iri.lastIndexOf("/"));return i>=0?iri.slice(0,i+1):"";}
@@ -1796,7 +1796,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
           if(subjIri==null){while(i<n&&s[i]!==".")i++;if(s[i]===".")i++;continue;}
           subj(subjIri);parsePredObjList(subjIri);skipWS();if(s[i]===".")i++;}
       }catch(err){if(!Object.keys(subjects).length)return null;}
-      const PROP=[OWL+"ObjectProperty",OWL+"DatatypeProperty",OWL+"AnnotationProperty",RDF+"Property"];
+      const PROP=[OWL+"ObjectProperty",OWL+"AnnotationProperty",RDF+"Property"];
       const CLS=[OWL+"Class",RDFS+"Class",OWL+"NamedIndividual"];
       const classes=[],props=[];let title=null,desc=null;
       for(const iri in subjects){const sj=subjects[iri];
@@ -1843,7 +1843,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       if(!P)return {error:"This looks like RDF/XML (.owl/.rdf), not Turtle. Load it with \u201CReference ontology\u201D, or open it as a project via the Python backend."};
       const subs=P.subjects||{}; const prefixes=P.prefixes||{};
       const OWL="http://www.w3.org/2002/07/owl#",RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#",RDFS="http://www.w3.org/2000/01/rdf-schema#",SKOS="http://www.w3.org/2004/02/skos/core#",IAO="http://purl.obolibrary.org/obo/IAO_0000115";
-      const META=new Set([OWL+"Class",OWL+"NamedIndividual",OWL+"Thing",OWL+"Ontology",OWL+"ObjectProperty",OWL+"DatatypeProperty",OWL+"AnnotationProperty",RDFS+"Class",RDF+"Property"]);
+      const META=new Set([OWL+"Class",OWL+"NamedIndividual",OWL+"Thing",OWL+"Ontology",OWL+"ObjectProperty",OWL+"AnnotationProperty",RDFS+"Class",RDF+"Property"]);
       function loc(iri){const h=Math.max(iri.lastIndexOf("#"),iri.lastIndexOf("/"));return h>=0?iri.slice(h+1):iri;}
       function nsf(iri){const h=Math.max(iri.lastIndexOf("#"),iri.lastIndexOf("/"));return h>=0?iri.slice(0,h+1):"";}
       // Entities are classes and individuals.
@@ -3539,7 +3539,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   // Classify the OWL nature of a term from what the user already has (subclass-of, type or usage).
   function _owlUsedAsClass(arr){var u={};(arr||[]).forEach(function(t){(t.children||[]).forEach(function(c){
     var v=(c.val||"").trim();if(!v||isLit(v))return;if(c.pred){u[v]=1;u[_stripPfx(v)]=1;var lo=localOf(v);if(lo)u[lo]=1;}});});return u;}
-  function _isPropTypeVal(v){v=(v||"").trim();var lo=localOf(v);return v==="owl:ObjectProperty"||v==="owl:DatatypeProperty"||v==="owl:AnnotationProperty"||lo==="ObjectProperty"||lo==="DatatypeProperty"||lo==="AnnotationProperty";}
+  function _isPropTypeVal(v){v=(v||"").trim();var lo=localOf(v);return v==="owl:ObjectProperty"||v==="owl:AnnotationProperty"||lo==="ObjectProperty"||lo==="AnnotationProperty";}
   function _owlIsProperty(t){return !!(t&&(t.children||[]).some(function(c){return c.pred==="rdf:type"&&_isPropTypeVal(c.val);}));}
   function _isAnnotationPred(p){return p==="rdfs:label"||p==="skos:definition"||p==="skos:altLabel"||p==="skos:prefLabel"||p==="skos:note"||p==="skos:example"||p==="rdfs:comment";}
   function _humLbl(s){return String(s||"").replace(/[_\-]+/g," ").replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g,"$1 $2").replace(/\s+/g," ").trim();}
