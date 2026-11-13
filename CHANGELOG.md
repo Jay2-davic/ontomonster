@@ -12,6 +12,13 @@ your computer.
 
 ### Recent Additions (pre-release)
 
+**Import Routing Fix**
+- Frontend "Import terms" button (formerly "Import Ontology") now imports
+  ontology files into the workspace as editable terms instead of adding
+  them to the reference cache. The button creates new workspaces with the
+  imported classes. Reference ontologies should be managed separately in
+  the reference-ontologies repository.
+
 **SHACL Performance and Server Responsiveness Fixes**
 - Pre-flight reference check: Before LinkML/SHACL generation, detects rows
   with unresolved parent, predicate, or value references (prefixes not
