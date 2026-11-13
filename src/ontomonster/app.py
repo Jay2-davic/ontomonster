@@ -730,8 +730,17 @@ async def shutdown():
 
 
 @app.get("/", response_class=HTMLResponse)
-def index() -> str:
-    return (STATIC / "index.html").read_text(encoding="utf-8")
+def index() -> HTMLResponse:
+    """Serve index.html with aggressive no-cache headers to prevent browser caching."""
+    content = (STATIC / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(
+        content=content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        }
+    )
 
 
 @app.post("/api/project/new")
