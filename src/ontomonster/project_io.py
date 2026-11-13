@@ -6,13 +6,13 @@ term-centric project model of the editor. It also serializes a project
 back to Turtle. It mirrors the importer in the client
 (buildProjectFromTurtle in static/index.html):
 
-- Each owl:Class, owl:NamedIndividual, owl:DatatypeProperty,
-  owl:ObjectProperty or typed instance in YOUR namespace becomes an
-  editable term. Subjects of public ontologies become references.
+- Each owl:Class, owl:NamedIndividual, owl:ObjectProperty or typed
+  instance in YOUR namespace becomes an editable term. Subjects of
+  public ontologies become references.
 - The module keeps all rdf:type assertions as they are.
 - Attribute triples become editable rows of relationship and value.
-- Property metadata (rdfs:domain, rdfs:range, owl:equivalentProperty)
-  are imported as relationships on property terms.
+- Property metadata (rdfs:domain, rdfs:range, rdfs:subPropertyOf,
+  owl:equivalentProperty) are imported as relationships on property terms.
 - A literal with the text "xsd:<type>" is datatype-only. Its value is
   empty.
 - An IRI with no known prefix stays as <iri>.
@@ -43,7 +43,6 @@ META = {
     OWL.Thing,
     OWL.Ontology,
     OWL.ObjectProperty,
-    OWL.DatatypeProperty,
     OWL.AnnotationProperty,
     RDFS.Class,
     RDF.Property,
@@ -94,14 +93,13 @@ def import_project_from_text(text: str, hint: str | None = None) -> dict:
         if OWL.Ontology in types:
             return False
         # owl:NamedIndividual takes priority - even if the entity also has
-        # property types (owl:DatatypeProperty, owl:ObjectProperty) which
-        # are normally metadata
+        # property types (owl:ObjectProperty) which are normally metadata
         if OWL.NamedIndividual in types:
             return True
         if OWL.Class in types or RDFS.Class in types:
             return True
-        # Import OWL properties (DatatypeProperty and ObjectProperty) as entities
-        if OWL.DatatypeProperty in types or OWL.ObjectProperty in types:
+        # Import OWL ObjectProperty as entities
+        if OWL.ObjectProperty in types:
             return True
         return any(t not in META for t in types)
 
@@ -113,8 +111,8 @@ def import_project_from_text(text: str, hint: str | None = None) -> dict:
     if not ents:
         return {
             "error": (
-                "No owl:Class, owl:NamedIndividual, owl:DatatypeProperty, "
-                "or owl:ObjectProperty entities found in the file."
+                "No owl:Class, owl:NamedIndividual, or owl:ObjectProperty "
+                "entities found in the file."
             )
         }
 
@@ -408,7 +406,6 @@ def build_graph(project: dict, prefixes: dict | None = None) -> Graph:
                 c.get("val") or ""
             ).strip().split(":")[-1] in (
                 "ObjectProperty",
-                "DatatypeProperty",
                 "AnnotationProperty",
             ):
                 return True
@@ -524,7 +521,7 @@ def build_graph(project: dict, prefixes: dict | None = None) -> Graph:
         g.add((r, OWL.onProperty, _VALUE_PROP))
         g.add((r, OWL.someValuesFrom, resolve(vt)))
     if _any_vt:
-        g.add((_VALUE_PROP, RDF.type, OWL.DatatypeProperty))
+        g.add((_VALUE_PROP, RDF.type, OWL.ObjectProperty))
         g.add((_VALUE_PROP, RDFS.label, Literal("value")))
 
     # Closed enumerations become owl:oneOf ( members ). The raw TTL is

@@ -319,7 +319,6 @@ def build_schema(project: dict, pm: dict) -> dict:
                 lv = (c.get("val") or "").strip()
                 if lv.split(":")[-1] in (
                     "ObjectProperty",
-                    "DatatypeProperty",
                     "AnnotationProperty",
                 ):
                     return True
@@ -735,6 +734,15 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
             return EX[_local(curie)]
         return URIRef(dedouble(pm.get(p, "urn:x:" + p + ":"), _local(curie)))
 
+    def _is_object_property(t):
+        """Check if term has rdf:type owl:ObjectProperty"""
+        for c in t.get("children", []):
+            if c.get("pred") == "rdf:type":
+                val = (c.get("val") or "").strip()
+                if val.split(":")[-1] == "ObjectProperty":
+                    return True
+        return False
+
     onto = URIRef(base.rstrip("/#"))
     g.add((onto, RDF.type, OWL.Ontology))
     for o in (
@@ -745,10 +753,20 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
         if o.get("iri"):
             g.add((onto, OWL.imports, URIRef(o["iri"].rstrip("/#"))))
 
+    # Property metadata predicates that should be direct triples
+    PROP_META = {"rdfs:subPropertyOf", "rdfs:domain", "rdfs:range"}
+
     for t in project.get("terms", []):
         s = EX[_local(t["name"])]
         tname = t.get("name", "")
-        g.add((s, RDF.type, OWL.Class))
+        is_property = _is_object_property(t)
+
+        # Add type: ObjectProperty or Class
+        if is_property:
+            g.add((s, RDF.type, OWL.ObjectProperty))
+        else:
+            g.add((s, RDF.type, OWL.Class))
+
         for c in t.get("children", []):
             p, v = c.get("pred"), (c.get("val") or "").strip()
             if not v:
@@ -758,10 +776,21 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
             elif p == "skos:definition":
                 g.add((s, SKOS.definition, Literal(_lit_text(v))))
             elif p == "rdf:type":
+                # Skip - already handled above
+                continue
+            elif is_property and p in PROP_META:
+                # For properties, export metadata as direct triples
+                tgt = resolve(v)
+                if tgt:
+                    pred_uri = resolve(p)
+                    g.add((s, pred_uri, tgt))
+            elif not is_property and p == "rdfs:subClassOf":
+                # For classes, subClassOf is direct
                 tgt = resolve(v)
                 if tgt:
                     g.add((s, RDFS.subClassOf, tgt))
-            else:
+            elif not is_property:
+                # For classes, other relations become restrictions
                 prop = resolve(p)
                 r = BNode()
                 g.add((s, RDFS.subClassOf, r))
