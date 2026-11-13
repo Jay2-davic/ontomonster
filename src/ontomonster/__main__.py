@@ -17,16 +17,25 @@ from . import app as _app
 
 # Configure logging based on ONTO_MONSTER_LOG environment variable.
 log_level = os.environ.get("ONTO_MONSTER_LOG", "INFO").upper()
+# Set root logger to WARNING to reduce noise from libraries.
+logging.basicConfig(
+    level=logging.WARNING,
+    format="%(message)s"
+)
+# Set onto_monster logger to user-specified level.
+onto_logger = logging.getLogger("onto_monster")
 if log_level == "DEBUG":
+    onto_logger.setLevel(logging.DEBUG)
     logging.basicConfig(
         level=logging.DEBUG,
         format="%(levelname)s: %(message)s"
     )
 else:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(message)s"
-    )
+    onto_logger.setLevel(logging.INFO)
+
+# Hide LinkML import noise.
+logging.getLogger("linkml").setLevel(logging.WARNING)
+logging.getLogger("linkml_runtime").setLevel(logging.WARNING)
 
 
 def _open_browser(url: str) -> None:

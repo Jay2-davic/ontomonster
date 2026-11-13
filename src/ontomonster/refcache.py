@@ -321,12 +321,17 @@ def _parse_file_wrapper(args):
     try:
         path_str, declared_prefix = args
         p = Path(path_str)
+        t0 = time.time()
         recs = _parse_file(p, declared_prefix=declared_prefix)
+        elapsed = time.time() - t0
         rec = (
             recs[0]
             if recs
             else {"file": p.name, "error": "no declared terms found"}
         )
+        # Log parse time at DEBUG level.
+        if elapsed > 1.0:
+            logger.debug("refcache: parsed %s in %.2fs", p.name, elapsed)
         return path_str, rec, None
     except Exception as e:  # noqa: BLE001
         path_str, _ = args

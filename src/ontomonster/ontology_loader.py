@@ -31,6 +31,7 @@ A file that failed gives {file, error}.
 
 import logging
 import re
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from rdflib import Graph, RDF, RDFS, OWL, URIRef, Literal
@@ -532,7 +533,11 @@ def _load_graph(f: Path, nm: str) -> Graph:
 
 def _parse_file(f: Path, name: str = None, declared_prefix: str = None) -> list:
     nm = name or f.name
+    t0 = time.time()
     g = _load_graph(f, nm)  # Decode, normalize and parse by file type.
+    t_parse = time.time() - t0
+    if t_parse > 0.5:
+        logger.debug("ontology_loader: parsed %s in %.2fs", nm, t_parse)
     ns2pfx = {str(n): p for p, n in g.namespaces() if p}
 
     onto = next((s for s in g.subjects(RDF.type, OWL.Ontology)), None) or next(

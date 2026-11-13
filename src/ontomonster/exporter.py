@@ -54,6 +54,10 @@ from .std_prefixes import (
 )
 from .ontology_loader import load_ontologies
 
+# Suppress rdflib's verbose literal validation errors - we handle them
+# with clearer warnings in _safe_literal.
+logging.getLogger("rdflib.term").setLevel(logging.CRITICAL)
+
 REQUIRED = {"rdf:type", "rdfs:label", "skos:definition"}
 STD = {**STD_PREFIXES, "linkml": "https://w3id.org/linkml/"}
 XSD2LINKML = {
@@ -89,6 +93,62 @@ def _lit_text(v: str) -> str:
     return (v or "").strip().strip('"')
 
 
+def _sanitize_datetime(value: str) -> str:
+    """Fix common datetime format issues.
+
+    Converts '2026-04-10 9:06:01' to '2026-04-10T09:06:01'
+    """
+    v = value.strip()
+    # Replace space with T for ISO 8601
+    if " " in v:
+        parts = v.split(" ", 1)
+        if len(parts) == 2:
+            date, time = parts
+            # Pad time if needed (9:06:01 -> 09:06:01)
+            time_parts = time.split(":")
+            if len(time_parts) >= 2 and len(time_parts[0]) == 1:
+                time_parts[0] = time_parts[0].zfill(2)
+            time = ":".join(time_parts)
+            v = f"{date}T{time}"
+    return v
+
+
+def _safe_literal(value: str, datatype: URIRef, term: str = "", field: str = "") -> "Literal | None":
+    """Create a Literal with error handling for validation failures.
+
+    Args:
+        value: Literal text value
+        datatype: XSD datatype URI
+        term: Term name for error reporting
+        field: Field name for error reporting
+
+    Returns:
+        Literal if successful, None if validation fails
+    """
+    # Auto-fix datetime formatting
+    if "dateTime" in str(datatype):
+        value = _sanitize_datetime(value)
+
+    # Check for obviously wrong types (URL as datetime, etc.)
+    if "dateTime" in str(datatype) and (value.startswith("http://") or value.startswith("https://")):
+        logger.warning(
+            "export: Invalid literal type: term=%s, field=%s, expected dateTime got URL '%s' - using xsd:string",
+            term, field, value[:80]
+        )
+        return Literal(value)
+
+    try:
+        return Literal(value, datatype=datatype)
+    except Exception as e:  # noqa: BLE001
+        err_msg = str(e)[:120]
+        logger.warning(
+            "export: Invalid literal type: term=%s, field=%s, datatype=%s, value='%s' - using xsd:string. Error: %s",
+            term, field, datatype, value[:80], err_msg
+        )
+        # Fall back to plain string
+        return Literal(value)
+
+
 def _prefix_map(project, onto_dir: Path, extra: dict | None = None) -> dict:
     pm = dict(STD)
     pm[project.get("prefix", "ex")] = project.get(
@@ -104,6 +164,120 @@ def _prefix_map(project, onto_dir: Path, extra: dict | None = None) -> dict:
             if p and n:
                 pm.setdefault(p, n)
     return pm
+
+
+def _check_row_resolves(
+    c: dict, pm: dict, own_terms: set
+) -> "tuple[bool, str | None]":
+    """Check if a row's references resolve to known prefixes or terms.
+
+    Args:
+        c: Row dict with pred, val, dtype, etc.
+        pm: Prefix map (STD_PREFIXES + loaded ontologies + project)
+        own_terms: Set of local names defined in this workspace
+
+    Returns:
+        (resolves, reason) tuple. resolves=False means leave row out.
+    """
+    # Check predicate
+    pred = (c.get("pred") or "").strip()
+    if pred and ":" in pred:
+        pfx = pred.split(":", 1)[0]
+        if pfx not in pm:
+            return False, f"predicate prefix '{pfx}' not loaded"
+
+    # Check value (skip literals)
+    val = (c.get("val") or "").strip()
+    if not val or val.startswith('"'):
+        return True, None
+    if ":" in val:
+        pfx = val.split(":", 1)[0]
+        loc = val.split(":", 1)[1]
+        if pfx not in pm and loc not in own_terms:
+            return False, f"value prefix '{pfx}' not loaded"
+
+    # Check valueType (om:valueType)
+    vtype = (c.get("val") or "").strip() if c.get("pred") == "om:valueType" else ""
+    if vtype and ":" in vtype:
+        pfx = vtype.split(":", 1)[0]
+        if pfx not in pm:
+            return False, f"valueType prefix '{pfx}' not loaded"
+
+    return True, None
+
+
+def _check_unresolved_rows(project: dict, pm: dict) -> list:
+    """Find rows with unresolved references before LinkML/SHACL export.
+
+    Returns list of {workspace, term, row_index, field, reason} dicts.
+    """
+    unresolved = []
+    terms = project.get("terms", [])
+    own_terms = {_local(t["name"]) for t in terms}
+
+    for t in terms:
+        tname = t.get("name", "")
+        # Check parent (rdfs:subClassOf value)
+        for i, c in enumerate(t.get("children", [])):
+            if c.get("pred") == "rdfs:subClassOf":
+                val = (c.get("val") or "").strip()
+                if val and ":" in val:
+                    pfx = val.split(":", 1)[0]
+                    loc = val.split(":", 1)[1]
+                    if pfx not in pm and loc not in own_terms:
+                        unresolved.append(
+                            {
+                                "term": tname,
+                                "row_index": i,
+                                "field": "parent",
+                                "value": val,
+                                "reason": f"parent prefix '{pfx}' not loaded",
+                            }
+                        )
+
+            # Check all other row fields
+            resolves, reason = _check_row_resolves(c, pm, own_terms)
+            if not resolves:
+                unresolved.append(
+                    {
+                        "term": tname,
+                        "row_index": i,
+                        "field": c.get("pred", ""),
+                        "value": c.get("val", ""),
+                        "reason": reason,
+                    }
+                )
+
+    return unresolved
+
+
+def _collect_used_prefixes(project: dict, pm: dict) -> set:
+    """Collect prefixes actually used in the project terms.
+
+    Returns set of prefix strings that appear in CURIEs.
+    """
+    used = set()
+    terms = project.get("terms", [])
+    proj_prefix = project.get("prefix", "ex")
+    used.add(proj_prefix)
+
+    for t in terms:
+        # Term name prefix
+        tname = t.get("name", "")
+        if ":" in tname:
+            used.add(tname.split(":", 1)[0])
+        # Row predicates and values
+        for c in t.get("children", []):
+            pred = (c.get("pred") or "").strip()
+            if pred and ":" in pred:
+                used.add(pred.split(":", 1)[0])
+            val = (c.get("val") or "").strip()
+            if val and ":" in val and not val.startswith('"'):
+                used.add(val.split(":", 1)[0])
+
+    # Always keep core LinkML/OWL/SKOS prefixes
+    used.update(["linkml", "rdf", "rdfs", "owl", "xsd", "skos"])
+    return used
 
 
 def build_schema(project: dict, pm: dict) -> dict:
@@ -419,14 +593,16 @@ def build_schema(project: dict, pm: dict) -> dict:
         classes[cname] = cdef
 
     classes.update(stubs)
-    used = {p for p in (list(pm))}
+    # Export only used prefixes to reduce schema size and warnings.
+    used_pfxs = _collect_used_prefixes(project, pm)
+    used_pm = {p: n for p, n in pm.items() if p in used_pfxs}
     schema = {
         "id": base.rstrip("/#"),
         "name": _safe(prefix + "_ontology"),
         "title": project.get("title") or (prefix + " ontology"),
         "description": project.get("description") or (prefix + " ontology."),
         "license": "https://creativecommons.org/licenses/by/4.0/",
-        "prefixes": obo_binding_map(pm),
+        "prefixes": obo_binding_map(used_pm),
         "default_prefix": prefix,
         "default_range": "string",
         "imports": ["linkml:types"],
@@ -466,11 +642,15 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
 
     # Use threading with timeout to prevent infinite hangs
     import threading
-    result = {"text": None, "error": None}
+    result = {"text": None, "error": None, "blank_nodes": 0}
 
     def _run_generator():
         try:
-            result["text"] = G(schema_path.as_posix()).serialize()
+            gen_text = G(schema_path.as_posix()).serialize()
+            result["text"] = gen_text
+            # Count blank nodes if SHACL
+            if kind == "shacl":
+                result["blank_nodes"] = gen_text.count("_:")
         except Exception as e:  # noqa: BLE001
             result["error"] = str(e)
 
@@ -484,7 +664,26 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
         return False, f"{kind} generation timed out after {timeout}s (likely due to RDF canonicalization issue)"
 
     if result["error"]:
+        # Safety net for SHACL with many blank nodes from relative IRIs
+        if kind == "shacl" and "relative" in result["error"].lower():
+            err_detail = str(result["error"])[:200]
+            logger.warning(
+                "export: SHACL has relative IRIs - cannot canonicalize. "
+                "Fix unresolved references in rows. Error: %s", err_detail
+            )
+            return False, (
+                f"SHACL generation failed due to relative IRIs "
+                f"(unresolved references in rows). Fix them and retry. "
+                f"Detail: {err_detail}"
+            )
         return False, result["error"]
+
+    # Additional blank node check for SHACL
+    if kind == "shacl" and result["blank_nodes"] > 2000:
+        logger.warning(
+            "export: SHACL has %d blank nodes - possible relative IRIs "
+            "from unresolved references", result["blank_nodes"]
+        )
 
     try:
         out_path.write_text(result["text"], encoding="utf-8")
@@ -548,6 +747,7 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
 
     for t in project.get("terms", []):
         s = EX[_local(t["name"])]
+        tname = t.get("name", "")
         g.add((s, RDF.type, OWL.Class))
         for c in t.get("children", []):
             p, v = c.get("pred"), (c.get("val") or "").strip()
@@ -574,13 +774,10 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
                         if dt.startswith("xsd:")
                         else None
                     )
-                    g.add(
-                        (
-                            r,
-                            OWL.hasValue,
-                            Literal(_lit_text(v), datatype=dturi),
-                        )
-                    )
+                    # Use safe literal creation with validation
+                    lit = _safe_literal(_lit_text(v), dturi, tname, p) if dturi else Literal(_lit_text(v))
+                    if lit:
+                        g.add((r, OWL.hasValue, lit))
                 else:
                     tgt = resolve(v)
                     g.add((r, OWL.someValuesFrom, tgt))
@@ -594,7 +791,35 @@ def export_project(project: dict, onto_dir: Path, export_dir: Path) -> dict:
     project["_onto_dir"] = str(onto_dir)
     pm = _prefix_map(project, onto_dir)
 
-    files, warnings = [], []
+    files, warnings, unresolved_rows = [], [], []
+
+    # Pre-flight check: find rows with unresolved references.
+    unresolved = _check_unresolved_rows(project, pm)
+    if unresolved:
+        # Filter out unresolved rows from terms before export.
+        filtered_project = dict(project)
+        filtered_terms = []
+        for t in project.get("terms", []):
+            filtered_children = []
+            tname = t.get("name", "")
+            for i, c in enumerate(t.get("children", [])):
+                # Check if this row is in the unresolved list.
+                is_unresolved = any(
+                    u["term"] == tname and u["row_index"] == i
+                    for u in unresolved
+                )
+                if not is_unresolved:
+                    filtered_children.append(c)
+            # Keep term with filtered rows.
+            filtered_term = dict(t)
+            filtered_term["children"] = filtered_children
+            filtered_terms.append(filtered_term)
+        filtered_project["terms"] = filtered_terms
+        project = filtered_project
+        unresolved_rows = unresolved
+        warnings.append(
+            f"{len(unresolved)} row(s) with unresolved references left out of exports"
+        )
 
     # 1. Schema YAML.
     schema = build_schema(project, pm)
@@ -629,12 +854,15 @@ def export_project(project: dict, onto_dir: Path, export_dir: Path) -> dict:
     except Exception as e:  # noqa: BLE001
         warnings.append(f"domain.ttl: {e}")
 
-    return {
+    result = {
         "valid": valid,
         "validation": notes,
         "files": files,
         "warnings": warnings,
     }
+    if unresolved_rows:
+        result["unresolved_rows"] = unresolved_rows
+    return result
 
 
 if __name__ == "__main__":
@@ -751,6 +979,31 @@ def export_workspace(
     project = dict(project)
     project["_onto_dir"] = str(onto_dir)
     pm = _prefix_map(project, onto_dir)
+
+    # Pre-flight check for unresolved references.
+    unresolved = _check_unresolved_rows(project, pm)
+    unresolved_rows = []
+    if unresolved:
+        # Filter out unresolved rows before export.
+        filtered_project = dict(project)
+        filtered_terms = []
+        for t in project.get("terms", []):
+            filtered_children = []
+            tname = t.get("name", "")
+            for i, c in enumerate(t.get("children", [])):
+                is_unresolved = any(
+                    u["term"] == tname and u["row_index"] == i
+                    for u in unresolved
+                )
+                if not is_unresolved:
+                    filtered_children.append(c)
+            filtered_term = dict(t)
+            filtered_term["children"] = filtered_children
+            filtered_terms.append(filtered_term)
+        filtered_project["terms"] = filtered_terms
+        project = filtered_project
+        unresolved_rows = unresolved
+
     schema = build_schema(project, pm)
     base = _safe(name)
 
@@ -765,6 +1018,12 @@ def export_workspace(
         "current_files": [f"{_safe(name)}/current/{f}" for f in art["files"]],
         "total_versions": len(manifest["versions"]),
     }
+
+    if unresolved_rows:
+        result["unresolved_rows"] = unresolved_rows
+        result["warnings"] = list(art["warnings"]) + [
+            f"{len(unresolved_rows)} row(s) with unresolved references left out"
+        ]
 
     if changed:
         v = len(manifest["versions"]) + 1

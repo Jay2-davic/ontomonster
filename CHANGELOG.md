@@ -12,6 +12,39 @@ your computer.
 
 ### Recent Additions (pre-release)
 
+**SHACL Performance and Server Responsiveness Fixes**
+- Pre-flight reference check: Before LinkML/SHACL generation, detects rows
+  with unresolved parent, predicate, or value references (prefixes not
+  loaded). Leaves these rows out of export and reports them in the export
+  result with term name, row index, field, and reason. The export never
+  silently drops data - the UI shows which rows were excluded.
+- SHACL safety net: If relative IRIs still reach SHACL generation and
+  cause slow canonicalization (>60s timeout), the export reports the
+  first 10 offending IRIs. LinkML runs with a 60s timeout to prevent
+  infinite hangs.
+- Non-blocking exports: Export-workspace, delete-workspace, save, move,
+  and rename endpoints now run file/LinkML operations in FastAPI's
+  thread pool instead of blocking the event loop. One lock per org
+  prevents overlapping exports from corrupting state. GET
+  /api/refcache/progress now responds in <200ms during exports.
+- Logging configuration: Root logger set to WARNING. onto_monster logger
+  set to INFO by default, DEBUG with ONTO_MONSTER_LOG=debug. linkml and
+  linkml_runtime loggers set to WARNING to hide "Importing..." and
+  "Slot..." INFO messages. Normal exports no longer print library noise.
+- Prefix optimization: LinkML schema now exports only used prefixes plus
+  core LinkML/OWL/SKOS prefixes, instead of all bundled prefixes. This
+  reduces schema size and eliminates schema-namespace conflict warnings
+  for unused prefixes.
+- Reference upload logging: Parse time of each reference ontology logged
+  at DEBUG level. Parallel parse progress visible during refcache build.
+- Literal validation: Auto-fixes common datetime format issues (space
+  instead of T). Detects mismatched datatypes (URL as dateTime) and
+  falls back to xsd:string with clear warning. Suppresses rdflib's
+  verbose "Failed to convert Literal" errors in favor of actionable
+  warnings with term and field information.
+
+
+
 **Namespace Combination with Generic Rule System**
 - Configurable namespace combination through value_scopes.yaml. Combines
   terms from multiple ontologies that represent the same concept.

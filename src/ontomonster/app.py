@@ -18,18 +18,37 @@ import json
 import logging
 import os
 import shutil
+import threading
 from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.concurrency import run_in_threadpool
 
 # Configure logging based on ONTO_MONSTER_LOG environment variable.
 log_level = os.environ.get("ONTO_MONSTER_LOG", "INFO").upper()
+# Set root logger to WARNING to reduce noise from libraries.
 logging.basicConfig(
-    level=getattr(logging, log_level, logging.INFO),
+    level=logging.WARNING,
     format="%(message)s"
 )
+# Set onto_monster logger to user-specified level.
 logger = logging.getLogger("onto_monster")
+if log_level == "DEBUG":
+    logger.setLevel(logging.DEBUG)
+else:
+    logger.setLevel(logging.INFO)
+
+# Hide LinkML import noise.
+logging.getLogger("linkml").setLevel(logging.WARNING)
+logging.getLogger("linkml_runtime").setLevel(logging.WARNING)
+
+# Suppress rdflib "does not look like a valid URI" warnings from XML parsing.
+# These are cosmetic warnings from rdflib's XML parser when it encounters
+# XML declarations or namespace declarations that it incorrectly tries to
+# parse as URIs. The ontologies load correctly despite these warnings.
+logging.getLogger("rdflib.term").setLevel(logging.ERROR)
+
 # Hide refcache/progress from uvicorn access log.
 logging.getLogger("uvicorn.access").addFilter(
     lambda record: "/api/refcache/progress" not in record.getMessage()
@@ -67,6 +86,16 @@ STATE: dict = {
 #   BFO and others).
 # - internal_root: the output repo where the built ontologies are.
 ROOTS: dict = {"reference_root": "", "internal_root": ""}
+
+# Org-level locks to prevent overlapping exports. Maps org name to Lock.
+_ORG_LOCKS: dict = {}
+
+
+def _get_org_lock(org: str) -> threading.Lock:
+    """Get or create a lock for the given org."""
+    if org not in _ORG_LOCKS:
+        _ORG_LOCKS[org] = threading.Lock()
+    return _ORG_LOCKS[org]
 
 
 def _roots_from_disk() -> dict:
@@ -1097,16 +1126,22 @@ async def project_save(req: Request):
         return JSONResponse({"error": "No project open."}, status_code=400)
     b = await req.json()
     ws = slugify(b.get("workspace", "workspace"))
-    sd = _ws_save_dir(
-        pr, STATE.get("org"), ws, folder=b.get("folder")
-    )  # The save folder of the org. No pooling across orgs.
-    try:
+    org = STATE.get("org")
+
+    def _do_save():
+        sd = _ws_save_dir(
+            pr, org, ws, folder=b.get("folder")
+        )  # The save folder of the org. No pooling across orgs.
         sd.mkdir(parents=True, exist_ok=True)
         info = pqs.save_working(
             sd, ws, b.get("terms", []), b.get("groups", []), b.get("cited", [])
         )
         info["status"] = _status(include_refs=False)
-        return JSONResponse(info)
+        return info
+
+    try:
+        result = await run_in_threadpool(_do_save)
+        return JSONResponse(result)
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"error": str(e)}, status_code=500)
 
@@ -1292,9 +1327,28 @@ async def project_export_workspace(req: Request):
         return JSONResponse({"error": "No project open."}, status_code=400)
     b = await req.json()
     slug = slugify(b.get("name") or b.get("workspace") or "workspace")
-    sd = _ws_save_dir(
-        pr, STATE.get("org"), slug, folder=b.get("folder")
-    )  # The save folder of the org.
+    org = STATE.get("org")
+
+    # Acquire org lock to prevent overlapping exports.
+    lock = _get_org_lock(org or "_default")
+
+    def _do_export():
+        with lock:
+            sd = _ws_save_dir(
+                pr, org, slug, folder=b.get("folder")
+            )  # The save folder of the org.
+            return _export_workspace_impl(pr, slug, sd, b, org)
+
+    try:
+        # Run the blocking export in a threadpool to avoid freezing the server.
+        result = await run_in_threadpool(_do_export)
+        return JSONResponse(result)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
+def _export_workspace_impl(pr, slug, sd, b, org):
+    """Implementation of workspace export. Called from threadpool."""
     try:
         w = pqs.load_working(sd, slug)
         if w and w["terms"]:
@@ -1357,19 +1411,17 @@ async def project_export_workspace(req: Request):
                 )
         except Exception as ue:
             uni_err = str(ue)
-        return JSONResponse(
-            {
-                "slug": slug,
-                "module": mod,
-                "universal": uni,
-                "universal_error": uni_err,
-                "valid": mod.get("valid", True)
-                and (uni.get("valid", True) if uni else True),
-                "modules": [mod],
-            }
-        )
+        return {
+            "slug": slug,
+            "module": mod,
+            "universal": uni,
+            "universal_error": uni_err,
+            "valid": mod.get("valid", True)
+            and (uni.get("valid", True) if uni else True),
+            "modules": [mod],
+        }
     except Exception as e:  # noqa: BLE001
-        return JSONResponse({"error": str(e)}, status_code=500)
+        return {"error": str(e)}
 
 
 _CONTAINERISH = ("_workspace", "_consolidate")
@@ -1633,37 +1685,45 @@ async def project_delete_workspace(req: Request):
         return JSONResponse(
             {"error": f"No workspace '{slug}' to delete."}, status_code=404
         )
-    removed = {
-        "parquet": None,
-        "folder": False,
-        "universal": None,
-        "universal_error": None,
-    }
-    # 1) Parquet: history versions and working copy.
-    removed["parquet"] = pqs.delete_workspace(pr.save_dir, slug)
-    # 2) The exported module folder <project>/<slug>/.
-    folder = pr.root / slug
-    try:
-        if folder.is_dir() and pr.root in folder.parents:
-            shutil.rmtree(folder)
-            removed["folder"] = True
-    except Exception as fe:  # noqa: BLE001
-        removed["folder_error"] = str(fe)
-    # 3) Refresh universal/, so that the terms of the deleted workspace
-    # go out (best effort).
-    try:
-        from .assemble import write_universal
 
-        uni = _consolidate(pr)
-        removed["universal"] = uni
-        if uni and uni.get("excluded"):
-            removed["universal_error"] = (
-                "universal/ rebuilt; %d term(s) from other workspaces "
-                "still excluded as invalid IRIs." % len(uni["excluded"])
-            )
-    except Exception as ue:  # noqa: BLE001
-        removed["universal_error"] = str(ue)
-    return JSONResponse({"deleted": slug, **removed, "status": _status()})
+    def _do_delete():
+        removed = {
+            "parquet": None,
+            "folder": False,
+            "universal": None,
+            "universal_error": None,
+        }
+        # 1) Parquet: history versions and working copy.
+        removed["parquet"] = pqs.delete_workspace(pr.save_dir, slug)
+        # 2) The exported module folder <project>/<slug>/.
+        folder = pr.root / slug
+        try:
+            if folder.is_dir() and pr.root in folder.parents:
+                shutil.rmtree(folder)
+                removed["folder"] = True
+        except Exception as fe:  # noqa: BLE001
+            removed["folder_error"] = str(fe)
+        # 3) Refresh universal/, so that the terms of the deleted workspace
+        # go out (best effort).
+        try:
+            from .assemble import write_universal
+
+            uni = _consolidate(pr)
+            removed["universal"] = uni
+            if uni and uni.get("excluded"):
+                removed["universal_error"] = (
+                    "universal/ rebuilt; %d term(s) from other workspaces "
+                    "still excluded as invalid IRIs." % len(uni["excluded"])
+                )
+        except Exception as ue:  # noqa: BLE001
+            removed["universal_error"] = str(ue)
+        return {"deleted": slug, **removed, "status": _status()}
+
+    try:
+        result = await run_in_threadpool(_do_delete)
+        return JSONResponse(result)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": str(e)}, status_code=500)
 
 
 def project_file(path: str):
