@@ -654,27 +654,54 @@ def build(
             todo_sorted = [x[0] for x in todo_with_size]
 
             # Prepare parse jobs (only non-duplicates needing parse)
-            parse_jobs = []
+            # Separate large files (>5 MB) to parse sequentially to avoid hangs
+            LARGE_FILE_THRESHOLD = 5 * 1024 * 1024  # 5 MB
+            parse_jobs_parallel = []
+            parse_jobs_sequential = []
+
             for x in todo_sorted:
                 s, p, sha, slug, state, version, dup_of, have_side, size, mtime = x
                 if not dup_of and (state != "unchanged" or not have_side):
                     declared_pfx = filename_to_prefix.get(p.name)
-                    parse_jobs.append(
-                        (str(p), p, sha, slug, s, version, size, mtime, declared_pfx)
-                    )
+                    job = (str(p), p, sha, slug, s, version, size, mtime, declared_pfx)
 
-            # Skip files known to cause hangs or parsing errors (temporary workaround)
-            SKIP_FILES = {"zfs.owl", "cto.owl"}
+                    # Large files parsed sequentially to avoid resource contention
+                    if size >= LARGE_FILE_THRESHOLD:
+                        parse_jobs_sequential.append(job)
+                    else:
+                        parse_jobs_parallel.append(job)
 
-            # Parse in parallel with timeout to prevent hangs
+            # Parse large files sequentially first
             parsed_results = {}
+            if parse_jobs_sequential:
+                logger.info(
+                    "Parsing %d large file(s) sequentially to avoid hangs",
+                    len(parse_jobs_sequential)
+                )
+                for job in parse_jobs_sequential:
+                    path_str, p, sha, slug, s, version, size, mtime, declared_pfx = job
+                    logger.info("Parsing large file: %s (%.2f MB)", p.name, size / (1024*1024))
+                    _set(
+                        phase="parse",
+                        file=p.name,
+                        done=parsed_n,
+                        total=len(parse_jobs_sequential) + len(parse_jobs_parallel),
+                        note="parsing large file",
+                    )
+                    try:
+                        path_str, rec, err = _parse_file_wrapper((path_str, declared_pfx))
+                        if err:
+                            rec["error"] = err
+                        parsed_results[path_str] = rec
+                        parsed_n += 1
+                    except Exception as e:
+                        logger.error("Error parsing %s: %s", p.name, e)
+                        parsed_results[path_str] = {"error": str(e)}
+                        parsed_n += 1
+
+            # Parse remaining files in parallel with timeout
+            parse_jobs = parse_jobs_parallel
             if parse_jobs:
-                # Filter out skipped files
-                original_count = len(parse_jobs)
-                parse_jobs = [job for job in parse_jobs if job[1].name not in SKIP_FILES]
-                if len(parse_jobs) < original_count:
-                    skipped = original_count - len(parse_jobs)
-                    logger.warning(f"Skipping {skipped} known problematic file(s)")
                 paths_with_prefix = [(job[0], job[8]) for job in parse_jobs]
                 executor = ProcessPoolExecutor(max_workers=MAX_WORKERS)
                 try:

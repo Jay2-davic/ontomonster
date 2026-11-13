@@ -466,13 +466,8 @@ def owlxml_to_graph(path: Path) -> Graph:
 
             # Clear element to save memory
             elem.clear()
-            if elem.getprevious() is not None:
-                try:
-                    parent = elem.getparent()
-                    if parent is not None:
-                        parent.remove(elem)
-                except:
-                    pass
+            # Note: getprevious() is lxml-specific. ElementTree doesn't support it.
+            # We skip this memory optimization for ElementTree compatibility.
 
     if ignored_restrictions > 0:
         logger.debug("OWL/XML: ignored %d class restrictions", ignored_restrictions)
@@ -494,13 +489,13 @@ def _load_graph(f: Path, nm: str) -> Graph:
     # Check for OWL/XML before attempting rdflib parse. rdflib reads
     # OWL/XML as RDF/XML and prints "does not look like a valid URI"
     # warnings, then fails.
+    owlxml_attempted = False
     if _is_owlxml(raw):
         try:
             return owlxml_to_graph(f)
         except Exception as e:  # noqa: BLE001
-            raise RuntimeError(
-                "OWL/XML parse failed for %s: %s" % (nm, str(e)[:120])
-            )
+            owlxml_attempted = True
+            logger.debug("OWL/XML parse failed for %s: %s, trying rdflib", nm, str(e)[:80])
 
     text = _decode_text(raw)
 
