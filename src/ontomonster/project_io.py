@@ -6,11 +6,13 @@ term-centric project model of the editor. It also serializes a project
 back to Turtle. It mirrors the importer in the client
 (buildProjectFromTurtle in static/index.html):
 
-- Each owl:Class, owl:NamedIndividual or typed instance in YOUR
-  namespace becomes an editable term. Subjects of public ontologies
-  become references.
+- Each owl:Class, owl:NamedIndividual, owl:DatatypeProperty,
+  owl:ObjectProperty or typed instance in YOUR namespace becomes an
+  editable term. Subjects of public ontologies become references.
 - The module keeps all rdf:type assertions as they are.
 - Attribute triples become editable rows of relationship and value.
+- Property metadata (rdfs:domain, rdfs:range, owl:equivalentProperty)
+  are imported as relationships on property terms.
 - A literal with the text "xsd:<type>" is datatype-only. Its value is
   empty.
 - An IRI with no known prefix stays as <iri>.
@@ -98,6 +100,9 @@ def import_project_from_text(text: str, hint: str | None = None) -> dict:
             return True
         if OWL.Class in types or RDFS.Class in types:
             return True
+        # Import OWL properties (DatatypeProperty and ObjectProperty) as entities
+        if OWL.DatatypeProperty in types or OWL.ObjectProperty in types:
+            return True
         return any(t not in META for t in types)
 
     ents = [
@@ -108,8 +113,8 @@ def import_project_from_text(text: str, hint: str | None = None) -> dict:
     if not ents:
         return {
             "error": (
-                "No owl:Class or owl:NamedIndividual entities "
-                "found in the file."
+                "No owl:Class, owl:NamedIndividual, owl:DatatypeProperty, "
+                "or owl:ObjectProperty entities found in the file."
             )
         }
 
