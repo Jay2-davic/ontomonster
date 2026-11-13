@@ -663,9 +663,18 @@ def build(
                         (str(p), p, sha, slug, s, version, size, mtime, declared_pfx)
                     )
 
+            # Skip files known to cause hangs (temporary workaround)
+            SKIP_FILES = {"zfs.owl"}
+
             # Parse in parallel with timeout to prevent hangs
             parsed_results = {}
             if parse_jobs:
+                # Filter out skipped files
+                original_count = len(parse_jobs)
+                parse_jobs = [job for job in parse_jobs if job[1].name not in SKIP_FILES]
+                if len(parse_jobs) < original_count:
+                    skipped = original_count - len(parse_jobs)
+                    logger.warning(f"Skipping {skipped} known problematic file(s)")
                 paths_with_prefix = [(job[0], job[8]) for job in parse_jobs]
                 executor = ProcessPoolExecutor(max_workers=MAX_WORKERS)
                 try:
