@@ -320,7 +320,7 @@ def owlxml_to_graph(path: Path) -> Graph:
                             elif child_tag == "ObjectProperty":
                                 g.add((subj, RDF.type, OWL.ObjectProperty))
                             elif child_tag == "DataProperty":
-                                g.add((subj, RDF.type, OWL.DatatypeProperty))
+                                g.add((subj, RDF.type, OWL.ObjectProperty))
                             elif child_tag == "AnnotationProperty":
                                 g.add((subj, RDF.type, OWL.AnnotationProperty))
                             elif child_tag == "NamedIndividual":
@@ -572,7 +572,6 @@ def _parse_file(f: Path, name: str = None, declared_prefix: str = None) -> list:
         s
         for s in (
             set(g.subjects(RDF.type, OWL.ObjectProperty))
-            | set(g.subjects(RDF.type, OWL.DatatypeProperty))
             | set(g.subjects(RDF.type, RDF.Property))
         )
         if isinstance(s, URIRef)
