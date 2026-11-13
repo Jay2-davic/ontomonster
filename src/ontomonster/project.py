@@ -19,9 +19,12 @@ earlier layout is:
 
 from __future__ import annotations
 
+import logging
 import re
 import datetime as _dt
 from pathlib import Path
+
+logger = logging.getLogger("onto_monster")
 
 try:
     # Python 3.11 and later include tomllib. The code only reads with
@@ -190,7 +193,10 @@ class Project:
             "created": _dt.date.today().isoformat(),
         }
         (root / "project.toml").write_bytes(_toml_dumps(cfg).encode("utf-8"))
-        print(f"[project] created {root}  (prefix={pfx}, namespace={ns})")
+        logger.info(
+            "[project] created %s  (prefix=%s, namespace=%s)",
+            root, pfx, ns
+        )
         return cls(root, cfg)
 
     @classmethod
@@ -228,7 +234,9 @@ class Project:
         # content.
         for sub in SUBDIRS:
             (root / sub).mkdir(parents=True, exist_ok=True)
-        print(f"[project] opened {root}  (prefix={cfg.get('prefix')})")
+        logger.info(
+            "[project] opened %s  (prefix=%s)", root, cfg.get('prefix')
+        )
         return cls(root, cfg)
 
     @classmethod

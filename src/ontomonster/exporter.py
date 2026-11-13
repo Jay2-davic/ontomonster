@@ -113,7 +113,9 @@ def _sanitize_datetime(value: str) -> str:
     return v
 
 
-def _safe_literal(value: str, datatype: URIRef, term: str = "", field: str = "") -> "Literal | None":
+def _safe_literal(
+    value: str, datatype: URIRef, term: str = "", field: str = ""
+) -> "Literal | None":
     """Create a Literal with error handling for validation failures.
 
     Args:
@@ -130,19 +132,24 @@ def _safe_literal(value: str, datatype: URIRef, term: str = "", field: str = "")
         value = _sanitize_datetime(value)
 
     # Check for obviously wrong types (URL as datetime, etc.)
-    if "dateTime" in str(datatype) and (value.startswith("http://") or value.startswith("https://")):
+    if "dateTime" in str(datatype) and (
+        value.startswith("http://") or value.startswith("https://")
+    ):
         logger.warning(
-            "export: Invalid literal type: term=%s, field=%s, expected dateTime got URL '%s' - using xsd:string",
+            "export: Invalid literal type: term=%s, field=%s, "
+            "expected dateTime got URL '%s' - using xsd:string",
             term, field, value[:80]
         )
         return Literal(value)
 
     try:
         return Literal(value, datatype=datatype)
-    except Exception as e:  # noqa: BLE001
+    except (ValueError, TypeError) as e:
+        # Narrow to validation errors: bad format or wrong type.
         err_msg = str(e)[:120]
         logger.warning(
-            "export: Invalid literal type: term=%s, field=%s, datatype=%s, value='%s' - using xsd:string. Error: %s",
+            "export: Invalid literal type: term=%s, field=%s, "
+            "datatype=%s, value='%s' - using xsd:string. Error: %s",
             term, field, datatype, value[:80], err_msg
         )
         # Fall back to plain string
@@ -650,7 +657,9 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
             # Count blank nodes if SHACL
             if kind == "shacl":
                 result["blank_nodes"] = gen_text.count("_:")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
+            # Broad handler needed: LinkML generators can raise various
+            # errors (ValueError, RuntimeError, RDF parse errors, etc).
             result["error"] = str(e)
 
     thread = threading.Thread(target=_run_generator, daemon=True)
@@ -659,8 +668,14 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
 
     if thread.is_alive():
         # Timeout occurred
-        logger.debug("export: %s generation timed out after %ds - skipping", kind, timeout)
-        return False, f"{kind} generation timed out after {timeout}s (likely due to RDF canonicalization issue)"
+        logger.debug(
+            "export: %s generation timed out after %ds - skipping",
+            kind, timeout
+        )
+        return False, (
+            f"{kind} generation timed out after {timeout}s "
+            f"(likely due to RDF canonicalization issue)"
+        )
 
     if result["error"]:
         # Safety net for SHACL with many blank nodes from relative IRIs
@@ -687,7 +702,8 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
     try:
         out_path.write_text(result["text"], encoding="utf-8")
         return True, ""
-    except Exception as e:  # noqa: BLE001
+    except (OSError, IOError) as e:
+        # Narrow to file system errors: disk full, permission denied.
         return False, str(e)[:400]
 
 
@@ -708,7 +724,9 @@ def validate_schema(schema_path: Path):
             f"LinkML schema valid: {len(sv.all_classes())} classes, "
             f"{len(sv.all_slots())} slots"
         )
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
+        # Broad handler needed: LinkML validation can raise various
+        # exceptions (ValueError, KeyError, schema errors, etc).
         ok = False
         notes.append(f"LinkML schema error: {e}")
     return ok, notes
@@ -880,7 +898,9 @@ def export_project(project: dict, onto_dir: Path, export_dir: Path) -> dict:
     try:
         dt = domain_ttl(project, pm, export_dir / "domain.ttl")
         files.append(dt.name)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
+        # Broad handler needed: RDF graph operations can raise various
+        # exceptions (KeyError, ValueError, RDF parse errors, etc).
         warnings.append(f"domain.ttl: {e}")
 
     result = {
@@ -970,7 +990,9 @@ def _write_artifacts(
             outdir / (base + ".ttl"),
         )
         files.append(base + ".ttl")
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
+        # Broad handler needed: RDF graph operations can raise various
+        # exceptions (KeyError, ValueError, RDF parse errors, etc).
         warnings.append(f"domain ttl: {e}")
 
     return {

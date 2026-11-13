@@ -21,9 +21,11 @@ import shutil
 import threading
 from pathlib import Path
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
 
 # Configure logging based on ONTO_MONSTER_LOG environment variable.
 log_level = os.environ.get("ONTO_MONSTER_LOG", "INFO").upper()
@@ -76,6 +78,24 @@ TERM_EXTS = (".ttl", ".owl", ".rdf", ".n3", ".nt")
 
 app = FastAPI(title="OntoMonster")
 
+# CORS configuration. The default allows localhost origins for local
+# development. Set ONTO_MONSTER_CORS_ORIGINS environment variable to
+# a comma-separated list for production deployment.
+cors_origins = os.environ.get(
+    "ONTO_MONSTER_CORS_ORIGINS",
+    "http://localhost:8000,http://127.0.0.1:8000"
+).split(",")
+cors_origins = [origin.strip() for origin in cors_origins if
+                origin.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 STATE: dict = {
     "project": None,
     "org": None,
@@ -105,7 +125,8 @@ def _roots_from_disk() -> dict:
             "reference_root": d.get("reference_root", "") or "",
             "internal_root": d.get("internal_root", "") or "",
         }
-    except Exception:  # noqa: BLE001
+    except (FileNotFoundError, json.JSONDecodeError, KeyError):
+        # File missing, corrupt JSON, or missing keys - use defaults.
         return {"reference_root": "", "internal_root": ""}
 
 
@@ -116,13 +137,51 @@ def _persist_state(pr: "Project | None" = None) -> None:
         data.update(ROOTS)
         if pr:
             data["root"] = str(pr.root)
-        STATE_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    except Exception as e:  # noqa: BLE001
+        STATE_FILE.write_text(
+            json.dumps(data, indent=2), encoding="utf-8"
+        )
+    except (OSError, IOError) as e:
+        # File system errors: disk full, permission denied.
         logger.debug("state: could not persist state: %s", e)
 
 
 # Load the roots when the module is imported.
 ROOTS.update(_roots_from_disk())
+
+
+class ErrorResponse(BaseModel):
+    """Structured error response for API endpoints.
+
+    Provides consistent error format across all endpoints.
+    """
+    error: str  # Human-readable error message
+    detail: str = ""  # Additional detail about the error
+    code: str = ""  # Machine-readable error code
+
+
+def make_error_response(
+    message: str,
+    detail: str = "",
+    code: str = "",
+    status_code: int = 400
+) -> JSONResponse:
+    """Create a structured error response.
+
+    Args:
+        message: Human-readable error message
+        detail: Additional detail about the error
+        code: Machine-readable error code
+        status_code: HTTP status code (default 400)
+
+    Returns:
+        JSONResponse with structured error
+    """
+    response = {"error": message}
+    if detail:
+        response["detail"] = detail
+    if code:
+        response["code"] = code
+    return JSONResponse(response, status_code=status_code)
 
 
 def _remember(pr: "Project | None") -> None:
@@ -492,9 +551,9 @@ def _collect_ws(pr, org, d, taken, out, depth=0, is_org_root=False):
                     cand = tfiles[0]
                 if _emit_ws(out, pr, org, slug, d.name, cand, wdir=d):
                     taken.add(slug)
-                    print(
-                        f"[org:{org}] workspace '{d.name}' ({len(stems)} "
-                        f"ontology)"
+                    logger.info(
+                        "[org:%s] workspace '%s' (%d ontology)",
+                        org, d.name, len(stems)
                     )
         else:
             for stem, files in sorted(stems.items()):
@@ -506,9 +565,9 @@ def _collect_ws(pr, org, d, taken, out, depth=0, is_org_root=False):
                 )
                 if _emit_ws(out, pr, org, slug, d.name, ttl, wdir=d):
                     taken.add(slug)
-            print(
-                f"[org:{org}] '{d.name}' held {len(stems)} ontologies -> "
-                f"separate workspaces"
+            logger.info(
+                "[org:%s] '%s' held %d ontologies -> separate workspaces",
+                org, d.name, len(stems)
             )
         return  # A workspace folder is a leaf. Do not go further into it.
 
@@ -527,8 +586,9 @@ def _collect_ws(pr, org, d, taken, out, depth=0, is_org_root=False):
             ):  # The folder hint is the stem.
                 taken.add(slug)
         if is_flat_container:
-            print(
-                f"[org:{org}] '{d.name}' (flat) -> {len(stems)} workspace(s)"
+            logger.info(
+                "[org:%s] '%s' (flat) -> %d workspace(s)",
+                org, d.name, len(stems)
             )
             # The flat container is the store of workspaces. Do not go
             # further into it.
@@ -709,6 +769,38 @@ def _status(include_refs: bool = True, scan_org: bool = True) -> dict:
     }
 
 
+@app.get("/health")
+def health():
+    """Health check endpoint. Returns status=ok if server is running."""
+    return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready():
+    """Readiness check endpoint. Returns ready=true if server is ready
+    to serve requests (refcache loaded, etc.).
+    """
+    pr = _current()
+    if not pr:
+        return JSONResponse(
+            {"ready": False, "reason": "no project loaded"},
+            status_code=503
+        )
+    # Check if refcache has been built
+    try:
+        refs = refcache.build(
+            pr.refcache_dir, _ref_sources(pr), parse=False
+        )
+        has_refs = len(refs) > 0
+    except Exception:  # noqa: BLE001
+        has_refs = False
+    return {
+        "ready": True,
+        "refcache_loaded": has_refs,
+        "project_root": str(pr.root),
+    }
+
+
 @app.post("/api/shutdown")
 async def shutdown():
     """Stop the local server in a controlled way, so that the Exit
@@ -757,9 +849,17 @@ async def project_new(req: Request):
         _remember(pr)
         return JSONResponse(_status())
     except ProjectError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"error": str(e)}, status_code=500)
+        return make_error_response(
+            str(e), code="PROJECT_CREATE_ERROR", status_code=400
+        )
+    except (OSError, IOError) as e:
+        # File system errors creating project structure.
+        return make_error_response(
+            str(e),
+            detail="File system error",
+            code="FILE_SYSTEM_ERROR",
+            status_code=500
+        )
 
 
 @app.post("/api/project/open")
@@ -770,9 +870,17 @@ async def project_open(req: Request):
         _remember(STATE["project"])
         return JSONResponse(_status())
     except ProjectError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"error": str(e)}, status_code=500)
+        return make_error_response(
+            str(e), code="PROJECT_OPEN_ERROR", status_code=400
+        )
+    except (FileNotFoundError, OSError, IOError) as e:
+        # File not found or file system error opening project.
+        return make_error_response(
+            str(e),
+            detail="Could not open project",
+            code="FILE_SYSTEM_ERROR",
+            status_code=500
+        )
 
 
 @app.post("/api/project/suggest")
@@ -923,9 +1031,9 @@ async def project_import_save(req: Request):
                 "workspaces": [],
             }
         )
-    print(
-        f"[import-save] {sd} -> {len(out)} workspace(s): "
-        f"{[w['slug'] for w in out]}"
+    logger.info(
+        "[import-save] %s -> %d workspace(s): %s",
+        sd, len(out), [w['slug'] for w in out]
     )
     return JSONResponse(
         {"workspaces": out, "count": len(out), "save_dir": str(sd)}
@@ -1065,12 +1173,18 @@ async def project_namespace(req: Request):
     b = await req.json()
     pr = STATE.get("project")
     if not pr:
-        return JSONResponse({"error": "No project open."}, status_code=400)
+        return make_error_response(
+            "No project open", code="NO_PROJECT", status_code=400
+        )
     try:
         pr.set_identity(b.get("prefix"), b.get("namespace"))
         return JSONResponse(_status())
     except ProjectError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+        return make_error_response(
+            str(e),
+            code="NAMESPACE_SET_ERROR",
+            status_code=400
+        )
 
 
 @app.post("/api/project/browse")

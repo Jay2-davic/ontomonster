@@ -12,6 +12,21 @@ your computer.
 
 ### Recent Additions (pre-release)
 
+**Production Readiness Improvements**
+- CORS middleware added with secure defaults for localhost. Configure
+  production origins via ONTO_MONSTER_CORS_ORIGINS environment variable.
+- Health check endpoints: GET /health returns server status, GET /ready
+  checks if refcache is loaded and server is ready to serve requests.
+- Structured error responses: All API endpoints return consistent error
+  format with error message, optional detail, and machine-readable code.
+- Logging improvements: Replaced user-facing print() statements with
+  structured logging. Output maintained for users at INFO level.
+- Exception handling refinement: Narrowed exception handlers to specific
+  types (ValueError, KeyError, FileNotFoundError, OSError) where safe.
+  Broad handlers kept only where truly needed with explanatory comments.
+- Configuration documentation: Added .env.example file and CLAUDE.md
+  with production deployment guidance including CORS configuration.
+
 **Import Routing Fix**
 - "Import Ontology" button now imports ontology files into the workspace
   as editable terms instead of adding them to the reference cache. The
