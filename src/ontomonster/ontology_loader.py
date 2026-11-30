@@ -299,7 +299,7 @@ def owlxml_to_graph(path: Path) -> Graph:
             def expand_iri(iri_str):
                 if not iri_str:
                     return None
-                if iri_str.startswith("http://") or iri_str.startswith("https://"):
+                if iri_str.startswith(("http://", "https://")):
                     return URIRef(iri_str)
                 if ":" in iri_str:
                     prefix, local = iri_str.split(":", 1)
@@ -310,7 +310,9 @@ def owlxml_to_graph(path: Path) -> Graph:
             # <Declaration><Class IRI="..."/></Declaration>
             if tag == "Declaration":
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     iri = child.get("IRI") or child.get("abbreviatedIRI")
                     if iri:
                         subj = expand_iri(iri)
@@ -331,15 +333,19 @@ def owlxml_to_graph(path: Path) -> Graph:
                 classes = []
                 has_restriction = False
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     if child_tag == "Class":
                         iri = child.get("IRI") or child.get("abbreviatedIRI")
                         if iri:
                             classes.append(expand_iri(iri))
-                    elif child_tag in ("ObjectSomeValuesFrom", "ObjectAllValuesFrom",
-                                      "ObjectMinCardinality", "ObjectMaxCardinality",
-                                      "ObjectExactCardinality", "ObjectIntersectionOf",
-                                      "ObjectUnionOf", "ObjectComplementOf"):
+                    elif child_tag in (
+                        "ObjectSomeValuesFrom", "ObjectAllValuesFrom",
+                        "ObjectMinCardinality", "ObjectMaxCardinality",
+                        "ObjectExactCardinality", "ObjectIntersectionOf",
+                        "ObjectUnionOf", "ObjectComplementOf",
+                    ):
                         has_restriction = True
                 if len(classes) == 2 and not has_restriction:
                     g.add((classes[0], RDFS.subClassOf, classes[1]))
@@ -356,7 +362,9 @@ def owlxml_to_graph(path: Path) -> Graph:
                 datatype = None
 
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     if child_tag == "AnnotationProperty":
                         iri = child.get("IRI") or child.get("abbreviatedIRI")
                         prop = expand_iri(iri) if iri else None
@@ -364,7 +372,9 @@ def owlxml_to_graph(path: Path) -> Graph:
                         subj = expand_iri(child.text)
                     elif child_tag == "Literal":
                         obj = child.text or ""
-                        lang = child.get("{http://www.w3.org/XML/1998/namespace}lang")
+                        lang = child.get(
+                            "{http://www.w3.org/XML/1998/namespace}lang"
+                        )
                         dt = child.get("datatypeIRI")
                         if dt:
                             datatype = expand_iri(dt)
@@ -383,7 +393,9 @@ def owlxml_to_graph(path: Path) -> Graph:
                 prop = None
                 domain = None
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     if child_tag == "ObjectProperty":
                         iri = child.get("IRI") or child.get("abbreviatedIRI")
                         prop = expand_iri(iri) if iri else None
@@ -399,7 +411,9 @@ def owlxml_to_graph(path: Path) -> Graph:
                 prop = None
                 range_cls = None
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     if child_tag == "ObjectProperty":
                         iri = child.get("IRI") or child.get("abbreviatedIRI")
                         prop = expand_iri(iri) if iri else None
@@ -414,7 +428,9 @@ def owlxml_to_graph(path: Path) -> Graph:
                 prop = None
                 domain = None
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     if child_tag == "DataProperty":
                         iri = child.get("IRI") or child.get("abbreviatedIRI")
                         prop = expand_iri(iri) if iri else None
@@ -428,7 +444,9 @@ def owlxml_to_graph(path: Path) -> Graph:
                 prop = None
                 range_cls = None
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     if child_tag == "DataProperty":
                         iri = child.get("IRI") or child.get("abbreviatedIRI")
                         prop = expand_iri(iri) if iri else None
@@ -443,7 +461,9 @@ def owlxml_to_graph(path: Path) -> Graph:
             elif tag == "SubObjectPropertyOf":
                 props = []
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     if child_tag == "ObjectProperty":
                         iri = child.get("IRI") or child.get("abbreviatedIRI")
                         if iri:
@@ -456,7 +476,9 @@ def owlxml_to_graph(path: Path) -> Graph:
             elif tag == "InverseObjectProperties":
                 props = []
                 for child in elem:
-                    child_tag = child.tag.split("}", 1)[1] if "}" in child.tag else child.tag
+                    child_tag = child.tag
+                    if "}" in child_tag:
+                        child_tag = child_tag.split("}", 1)[1]
                     if child_tag == "ObjectProperty":
                         iri = child.get("IRI") or child.get("abbreviatedIRI")
                         if iri:
@@ -469,7 +491,9 @@ def owlxml_to_graph(path: Path) -> Graph:
             # for ontology files (typically <10 MB).
 
     if ignored_restrictions > 0:
-        logger.debug("OWL/XML: ignored %d class restrictions", ignored_restrictions)
+        logger.debug(
+            "OWL/XML: ignored %d class restrictions", ignored_restrictions
+        )
 
     return g
 
@@ -494,7 +518,10 @@ def _load_graph(f: Path, nm: str) -> Graph:
             return owlxml_to_graph(f)
         except Exception as e:  # noqa: BLE001
             owlxml_attempted = True
-            logger.debug("OWL/XML parse failed for %s: %s, trying rdflib", nm, str(e)[:80])
+            logger.debug(
+                "OWL/XML parse failed for %s: %s, trying rdflib",
+                nm, str(e)[:80],
+            )
 
     text = _decode_text(raw)
 
@@ -504,7 +531,9 @@ def _load_graph(f: Path, nm: str) -> Graph:
     # error instead.
     import warnings
     with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", category=Warning, module="rdflib.term")
+        warnings.filterwarnings(
+            "ignore", category=Warning, module="rdflib.term"
+        )
         first_err = None
         for fmt in _format_order(f):
             try:
@@ -525,7 +554,9 @@ def _load_graph(f: Path, nm: str) -> Graph:
     )
 
 
-def _parse_file(f: Path, name: str = None, declared_prefix: str = None) -> list:
+def _parse_file(
+    f: Path, name: str = None, declared_prefix: str = None
+) -> list:
     nm = name or f.name
     t0 = time.time()
     g = _load_graph(f, nm)  # Decode, normalize and parse by file type.

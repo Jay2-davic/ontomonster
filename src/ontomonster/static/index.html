@@ -670,7 +670,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
 
     <div class="card mapfull">
       <div class="maphead"><h3>Map</h3>
-        <div class="maptabs"><button class="mtab on" data-mode="focus">Focus</button><button class="mtab" data-mode="bloom">Bloom</button><select id="bloomPalette" class="vtsel" title="node colour scheme (by subclass)" style="margin-left:8px;font-size:11px;padding:2px 6px"><option value="default">default colours</option><option value="viridis">viridis</option><option value="magma">magma</option><option value="plasma">plasma</option><option value="turbo">turbo</option><option value="spectral">spectral</option><option value="okabe">okabe-ito</option></select><select id="bloomGroup" class="vtsel" title="show only one group" style="margin-left:6px;font-size:11px;padding:2px 6px;display:none"></select><select id="bloomEdges" class="vtsel" title="which edges to show" style="margin-left:6px;font-size:11px;padding:2px 6px;display:none"><option value="all">all edges</option><option value="main">main edges (subclass)</option></select><span class="slgrp"><span class="slbl">size</span><input id="mapSize" type="range" min="0.6" max="2.2" step="0.1" value="1" title="node size" style="width:64px;vertical-align:middle"></span><span class="slgrp"><span class="slbl">spacing</span><input id="mapSpacing" type="range" min="0.6" max="2.8" step="0.1" value="1" title="spacing" style="width:64px;vertical-align:middle"></span><span class="slgrp"><span class="slbl">edge len</span><input id="mapEdge" type="range" min="0.5" max="3" step="0.1" value="1" title="edge length" style="width:64px;vertical-align:middle"></span><span class="slgrp" id="edgeWtGrp"><span class="slbl">edge wt</span><input id="bloomEdgeW" type="range" min="0.4" max="4" step="0.1" value="1" title="Bloom edge thickness &amp; darkness" style="width:64px;vertical-align:middle"></span><button class="vcbtn" id="mapSvg" title="Download the current map as an SVG (vector — for figures/papers)" style="margin-left:8px">&#11015; SVG</button></div>
+        <div class="maptabs"><button class="mtab on" data-mode="focus">Single</button><button class="mtab" data-mode="bloom">Full</button><select id="bloomPalette" class="vtsel" title="node colour scheme (by subclass)" style="margin-left:8px;font-size:11px;padding:2px 6px"><option value="default">default colours</option><option value="viridis">viridis</option><option value="magma">magma</option><option value="plasma">plasma</option><option value="turbo">turbo</option><option value="spectral">spectral</option><option value="okabe">okabe-ito</option></select><select id="bloomGroup" class="vtsel" title="show only one group" style="margin-left:6px;font-size:11px;padding:2px 6px;display:none"></select><select id="bloomEdges" class="vtsel" title="which edges to show" style="margin-left:6px;font-size:11px;padding:2px 6px;display:none"><option value="all">all edges</option><option value="main">main edges (subclass)</option></select><span class="slgrp"><span class="slbl">size</span><input id="mapSize" type="range" min="0.6" max="2.2" step="0.1" value="1" title="node size" style="width:64px;vertical-align:middle"></span><span class="slgrp"><span class="slbl">spacing</span><input id="mapSpacing" type="range" min="0.6" max="2.8" step="0.1" value="1" title="spacing" style="width:64px;vertical-align:middle"></span><span class="slgrp"><span class="slbl">edge len</span><input id="mapEdge" type="range" min="0.5" max="3" step="0.1" value="1" title="edge length" style="width:64px;vertical-align:middle"></span><span class="slgrp" id="edgeWtGrp"><span class="slbl">edge wt</span><input id="bloomEdgeW" type="range" min="0.4" max="4" step="0.1" value="1" title="Full view edge thickness &amp; darkness" style="width:64px;vertical-align:middle"></span><button class="vcbtn" id="mapSvg" title="Download the current map as an SVG (vector — for figures/papers)" style="margin-left:8px">&#11015; SVG</button></div>
         <button class="vcbtn" id="mapMax" title="Maximize / restore the map">&#10530; Maximize</button>
         <button class="vcbtn" id="mapReset" title="Reset the map: clear zoom, focus and lineage filters, and re-fit">&#8635; Reset</button>
         <div class="fvtabs" id="fvtabs"><span class="fvseg" id="fcModeSeg"><button class="fvtog active" id="fcModeHier" data-mode="hier" title="Show the subclass hierarchy: 2 levels up and down">Hierarchy</button><button class="fvtog" id="fcModeAttr" data-mode="attrs" title="Show this term with its attributes and relations (parent → children)">Star</button></span><button class="fvtog" id="fcToBFO" title="Climb the full subclass lineage up to BFO (needs CCO/BFO loaded as reference ontologies)">↥ to BFO</button><button class="fvzbtn" id="fcZoomReset" title="reset zoom">↺</button><span class="fvseg" id="findSeg" style="margin-left:10px"><button class="fvtog active" id="smNode" data-sm="node" title="Find a term and focus its graph">Node</button><button class="fvtog" id="smEdge" data-sm="edge" title="Find a predicate and show every node–edge–node using it">Edge</button></span><input id="mapFind" class="mapfindin" list="mapFindList" placeholder="find a term…" autocomplete="off"><datalist id="mapFindList"></datalist></div>
@@ -717,12 +717,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     "rdf:type":{name:"type",def:"rdf:type \u2014 the class or category this term is an instance or subclass of."},
     "rdfs:label":{name:"label",def:"rdfs:label \u2014 a human-readable name for this term."},
     "skos:definition":{name:"definition",def:"skos:definition \u2014 a precise statement of the term's meaning."}};
-  const DTYPES=["xsd:string","xsd:boolean","xsd:integer","xsd:decimal","xsd:double","xsd:float",
-    "xsd:long","xsd:int","xsd:nonNegativeInteger","xsd:positiveInteger",
-    "xsd:dateTime","xsd:dateTimeStamp","xsd:date","xsd:time","xsd:gYear","xsd:duration",
-    "xsd:anyURI","xsd:hexBinary","xsd:base64Binary","xsd:token","xsd:language","xsd:normalizedString",
-    "rdf:langString","rdf:XMLLiteral","rdf:HTML","rdf:PlainLiteral",
-    "owl:real","owl:rational","rdfs:Literal"];
+  const DTYPES=["xsd:string","xsd:integer","xsd:decimal","xsd:float","xsd:double","xsd:boolean","xsd:date","xsd:dateTime","xsd:time","xsd:anyURI"];
   const PLAIN=["owl","rdfs","skos","dcterms"];
 
   // The namespace is not formalized yet.
@@ -771,7 +766,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   const PFXCOLOR={cco:"t-cco",rdfs:"t-rdfs",skos:"t-skos",rdf:"t-rdf",xsd:"t-xsd",owl:"t-owl"};
   function pfxClass(s){return s===""?"t-mine":(PFXCOLOR[s]||"t-other");}
   function localOf(name){const i=(name||"").indexOf(":");if(i<0)return name||"";const p=name.slice(0,i);return p===userPrefix?name.slice(i+1):name;}
-  function isHiddenTypeRow(c){if(!c)return false;if(c.pred==="om:closedEnum"||c.pred==="om:valueType"||c.pred==="om:valueSet"||c.pred==="om:enumValue"||c.pred==="om:valueSetRef")return true;if(c.pred!=="rdf:type")return false;const v=String(c.val||"");const lo=(parts(v).local||localOf(v));return v==="owl:NamedIndividual"||v==="owl:Class"||lo==="NamedIndividual"||lo==="Class";}
+  function isHiddenTypeRow(c){if(!c)return false;if(c.pred==="om:closedEnum"||c.pred==="om:valueType"||c.pred==="om:valueSet"||c.pred==="om:enumValue"||c.pred==="om:valueSetRef"||c.pred==="om:isList")return true;if(c.pred!=="rdf:type")return false;const v=String(c.val||"");const lo=(parts(v).local||localOf(v));return v==="owl:NamedIndividual"||v==="owl:Class"||lo==="NamedIndividual"||lo==="Class";}
   function isCatRow(c){return !!c&&(c.pred==="rdf:type"||c.pred==="rdfs:subClassOf");}
   function primaryCat(fam){return (fam||[]).find(c=>isCatRow(c)&&!isHiddenTypeRow(c))||(fam||[]).find(c=>isCatRow(c))||null;}
   function esc(s){return (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
@@ -931,7 +926,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   // The structural predicates of OntoMonster itself (not a reference vocabulary). They mark the
   // value type and the enum or value-set metadata of a term. They are always resolved. Scan never
   // flags them.
-  const OM_INTERNAL={"om:valueType":1,"om:valueSet":1,"om:valueSetRef":1,"om:closedEnum":1,"om:enumValue":1};
+  const OM_INTERNAL={"om:valueType":1,"om:valueSet":1,"om:valueSetRef":1,"om:closedEnum":1,"om:enumValue":1,"om:isList":1};
   function predResolved(p){const s=(p||"").trim();if(s==="")return true;if(REQ_META[s]||OM_INTERNAL[s])return true;const pp=predParts(s);if(BUILTIN_PFX[pp.prefix])return true;if(pp.sel==="")return true;if(isOnto(pp.sel))return true;if(PREFIX_IRI[pp.prefix])return true;return false;}
   function valReason(v){const s=(v||"").trim();if(s===""||isLit(s))return "";const pp=parts(s);if(pp.iri)return "";if(BUILTIN_PFX[pp.prefix])return "";if(pp.sel==="")return "";if(isOnto(pp.sel))return "";if(PREFIX_IRI[pp.prefix])return "";return "\u201C"+pp.prefix+":\u201D is not a loaded namespace \u2014 pick a term from the autofill list.";}
   function predReason(p){const s=(p||"").trim();if(s==="")return "";if(REQ_META[s]||OM_INTERNAL[s])return "";const pp=predParts(s);if(BUILTIN_PFX[pp.prefix])return "";if(pp.sel==="")return "";if(isOnto(pp.sel))return "";if(PREFIX_IRI[pp.prefix])return "";return "\u201C"+pp.prefix+":\u201D is not a loaded namespace \u2014 pick a relation from the autofill list.";}
@@ -1355,7 +1350,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       vtw.className="vtctrl"+(_vtMin?" vtmin":"");
       vtw.innerHTML='<div class="vthead" id="vtHead" title="Show / hide the value type"><span class="vtlbl">Value type:</span> <span class="vtsum">'+esc(_vsum)+'</span><span class="vttoggle">'+(_vtMin?"\u25b8":"\u25be")+'</span></div>'
         +'<div class="vtbody"'+(_vtMin?' style="display:none"':'')+'>'
-        +'<div class="vtline">'+valueTypeSelectHTML(fieldValueType(t),_isEnum)+'</div>'
+        +'<div class="vtline">'+valueTypeSelectHTML(fieldValueType(t),_isEnum)+'<label style="margin-left:12px"><input type="checkbox" id="isListCheck"'+(fieldIsList(t)?' checked':'')+' title="Check if this field can hold multiple values (a list/array)"> List (multiple values)</label></div>'
         +'<div class="vtenum" id="vtEnumBox" style="'+(_isEnum?'':'display:none')+'">'
         +'<div class="vtelbl">Value set (reusable across fields):</div>'
         +'<select id="fieldSetPick" class="vtsel">'+_opts+'</select>'
@@ -1517,6 +1512,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       if(!name){toast("Name the value set");if(nm)nm.focus();return;}
       if(!vals.length){toast("Enter at least one value");if(ta)ta.focus();return;}
       var vs=upsertValueSet(name,name,vals);setFieldSet(c,localOf(vs.name));};
+    var ilc=document.getElementById("isListCheck");if(ilc)ilc.onchange=function(){var c=current();if(!c)return;setFieldIsList(c,ilc.checked);};
     treeEl.querySelectorAll("textarea.child").forEach(function(ta){autoGrowTA(ta);
       ta.addEventListener("input",function(){autoGrowTA(ta);});
       ta.addEventListener("mousedown",function(e){                       // The user drags the resize grip: keep the manual height.
@@ -3731,6 +3727,8 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     t.children=t.children.filter(function(c){return !(c.pred==="om:valueType"||(c.pred==="rdfs:range"&&_isDatatypeVal(c.val)&&!_owlIsProperty(t)));});
     if(vt)t.children.push({id:nid(),pred:"om:valueType",val:vt,dtype:"xsd:string",dtAuto:true});
     wsMarkDirty(true);render();}
+  function fieldIsList(t){if(!t)return false;var il=(t.children||[]).find(function(c){return c.pred==="om:isList";});if(!il)return false;return (il.val||"").trim()==="true";}
+  function setFieldIsList(t,isList){if(!t)return;t.children=t.children.filter(function(c){return c.pred!=="om:isList";});if(isList)t.children.push({id:nid(),pred:"om:isList",val:"true",dtype:"xsd:boolean",dtAuto:true});wsMarkDirty(true);}
   // An example to display and a hover explanation for each datatype.
   var DT_INFO={
     "xsd:string":["\u201Chello\u201D","Any text."],
@@ -4440,7 +4438,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
         p.leaves.forEach(function(l){
           var tags='';if(l.datatype)tags+='<span class="aztag">'+esc2(l.datatype)+'</span> ';
           if(l.enum)tags+='<span class="aztag azenum">enum '+l.enum.length+'</span> ';
-          if(l.multivalued)tags+='<span class="aztag">multi</span> ';
+          if(l.isList)tags+='<span class="aztag">list</span> ';
           if(l.group)tags+='<span class="aztag">'+esc2(l.group)+'</span> ';
           if(l.sensitive)tags+='<span class="azflag">\u26A0</span>';
           html+='<div class="azrow azpick" data-azterm="'+esc2(l.label)+'" title="Click to match to an existing term"><span class="azpred">\u2022</span>'
@@ -4534,6 +4532,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
         if(l.definition)fch.push({pred:"skos:definition",val:lit(l.definition),dtype:"xsd:string",dtAuto:true});
         if(pb&&pb.to)fch.push({pred:pb.pred||"",val:pb.to,dtype:"xsd:string",dtAuto:true});
         if(wantDt)fch.push({pred:"",val:"",dtype:l.datatype,dtAuto:false});     // The code detected an xsd datatype. It is ready for autofill.
+        if(l.isList)fch.push({id:nid(),pred:"om:isList",val:"true",dtype:"xsd:boolean",dtAuto:true});
         var t={name:l.label,groupId:(byTag&&l.group&&gidByName[l.group])||null,children:fch,_field:true};
         fieldByName[l.label]=t;fieldTerms.push(t);return t;}
       var parentTerms=(d.parents||[]).map(function(p){

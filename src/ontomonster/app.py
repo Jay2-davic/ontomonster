@@ -7,8 +7,8 @@ reference ontologies from the Reference Ontology Location. The user
 edits terms. The app saves working drafts to Parquet files and writes
 validated exports in five formats to the org folders.
 
-To run the app, use ./run.sh or python -m ontomonster. Open the URL
-that the command prints.
+To run the app, use the ontomonster command or python -m ontomonster.
+Open the URL that the command prints.
 
 Everything is local. The app uses no cloud service. The references come
 from disk.
@@ -56,12 +56,12 @@ logging.getLogger("uvicorn.access").addFilter(
     lambda record: "/api/refcache/progress" not in record.getMessage()
 )
 
-from .ontology_loader import load_ontologies
-from . import refcache
-from .project_io import import_project_from_text, project_to_turtle
-from .project import Project, ProjectError, slugify, default_namespace
-from . import parquet_store as pqs
-from .assemble import assemble
+from .ontology_loader import load_ontologies  # noqa: E402
+from . import refcache  # noqa: E402
+from .project_io import import_project_from_text, project_to_turtle  # noqa: E402
+from .project import Project, ProjectError, slugify, default_namespace  # noqa: E402
+from . import parquet_store as pqs  # noqa: E402
+from .assemble import assemble  # noqa: E402
 
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static"

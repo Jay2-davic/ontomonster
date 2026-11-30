@@ -18,7 +18,7 @@ OntoMonster supports the [FAIR principles](https://www.go-fair.org/fair-principl
 
 ## Prerequisites
 
-- **Python 3.8+** (tested on Python 3.8, 3.9, 3.10, 3.11)
+- **Python 3.10 or later**
 - **pip** for package installation
 - **Modern web browser** (Chrome, Firefox, Safari, Edge)
 
@@ -130,9 +130,9 @@ See [template-structure/](template-structure/) for example folder organization.
 ## Documentation
 
 - [User Guide](docs/GUIDE.md) - Step-by-step walkthrough with screenshots
-- [Usage](docs/usage.md) - Quick reference
-- [Architecture](docs/architecture.md) - Design philosophy and capabilities
-- [Data Model](docs/data-model.md) - Folder structure and organization
+- [Quick reference](docs/GUIDE.md#quick-reference) - Install, run and work flow
+- [Architecture](docs/MAINTAINING.md#architecture) - Design philosophy and capabilities
+- [Data model](docs/MAINTAINING.md#data-model) - Folder structure and organization
 - [Changelog](CHANGELOG.md) - Version history
 - [Credits](CREDITS.md) - Acknowledgments and citations
 

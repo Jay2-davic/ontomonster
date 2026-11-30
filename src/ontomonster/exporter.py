@@ -45,25 +45,40 @@ except Exception as _e:  # noqa: BLE001  pragma: no cover
     _LINKML = False
     _LINKML_ERR = str(_e)
 
-from .std_prefixes import (
+from .std_prefixes import (  # noqa: E402
     STD_PREFIXES,
     canon_curie,
     dedouble,
     obo_curie,
     obo_binding_map,
 )
-from .ontology_loader import load_ontologies
+from .ontology_loader import load_ontologies  # noqa: E402
 
 # Suppress rdflib's verbose literal validation errors - we handle them
 # with clearer warnings in _safe_literal.
 logging.getLogger("rdflib.term").setLevel(logging.CRITICAL)
+
+# Internal markers: never output as triples, need no loaded prefix.
+_OM_INTERNAL = (
+    "om:closedEnum",
+    "om:valueType",
+    "om:valueSet",
+    "om:enumValue",
+    "om:valueSetRef",
+    "om:isList",
+)
 
 REQUIRED = {"rdf:type", "rdfs:label", "skos:definition"}
 STD = {**STD_PREFIXES, "linkml": "https://w3id.org/linkml/"}
 XSD2LINKML = {
     "xsd:string": "string",
     "xsd:integer": "integer",
+    "xsd:int": "integer",
+    "xsd:long": "integer",
+    "xsd:nonNegativeInteger": "integer",
+    "xsd:positiveInteger": "integer",
     "xsd:decimal": "decimal",
+    "xsd:float": "float",
     "xsd:double": "double",
     "xsd:boolean": "boolean",
     "xsd:date": "date",
@@ -188,6 +203,8 @@ def _check_row_resolves(
     """
     # Check predicate
     pred = (c.get("pred") or "").strip()
+    if pred in _OM_INTERNAL:
+        return True, None
     if pred and ":" in pred:
         pfx = pred.split(":", 1)[0]
         if pfx not in pm:
@@ -479,6 +496,11 @@ def build_schema(project: dict, pm: dict) -> dict:
         vtype = _value_type_of(t)
         vt_is_prop = _is_prop_term(t)
         vsref = None
+        is_list = any(
+            c.get("pred") == "om:isList"
+            and (c.get("val") or "").strip().lower() == "true"
+            for c in t.get("children", [])
+        )
         for c in t.get("children", []):
             if (
                 c.get("pred") == "om:valueSetRef"
@@ -487,13 +509,7 @@ def build_schema(project: dict, pm: dict) -> dict:
                 vsref = _safe(_local((c.get("val") or "").strip()))
         for c in t.get("children", []):
             p, v = c.get("pred"), (c.get("val") or "").strip()
-            if not v or p in (
-                "om:closedEnum",
-                "om:valueType",
-                "om:valueSet",
-                "om:enumValue",
-                "om:valueSetRef",
-            ):
+            if not v or p in _OM_INTERNAL:
                 continue
             if (
                 p == "rdfs:range"
@@ -577,6 +593,8 @@ def build_schema(project: dict, pm: dict) -> dict:
             slots.setdefault("value", {"slot_uri": prefix + ":value"})
             cdef["slots"].append("value")
             cdef["slot_usage"]["value"] = {"range": vsref}
+            if is_list:
+                cdef["slot_usage"]["value"]["multivalued"] = True
         elif (
             vtype is not None
         ):  # The field holds a literal value of this datatype.
@@ -585,6 +603,8 @@ def build_schema(project: dict, pm: dict) -> dict:
             cdef["slot_usage"]["value"] = {
                 "range": XSD2LINKML.get(vtype, "string")
             }
+            if is_list:
+                cdef["slot_usage"]["value"]["multivalued"] = True
         if label:
             cdef["title"] = label
         if defn:
@@ -790,7 +810,7 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
 
         for c in t.get("children", []):
             p, v = c.get("pred"), (c.get("val") or "").strip()
-            if not v:
+            if not v or p in _OM_INTERNAL:
                 continue
             if p == "rdfs:label":
                 g.add((s, RDFS.label, Literal(_lit_text(v))))
@@ -923,10 +943,11 @@ def export_project(project: dict, onto_dir: Path, export_dir: Path) -> dict:
 
 if __name__ == "__main__":
     proj = json.loads(Path(sys.argv[1]).read_text())
-    print(
+    sys.stdout.write(
         json.dumps(
             export_project(proj, Path("ontologies"), Path("exports")), indent=2
         )
+        + "\n"
     )
 
 

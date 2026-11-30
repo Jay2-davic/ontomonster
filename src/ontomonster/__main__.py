@@ -76,7 +76,10 @@ def _kill_port(port: int) -> bool:
                     if 'LISTENING' in line:
                         pid = line.split()[-1]
                         # Kill the process
-                        subprocess.run(f'taskkill /PID {pid} /F', shell=True, capture_output=True)
+                        subprocess.run(
+                            f'taskkill /PID {pid} /F',
+                            shell=True, capture_output=True,
+                        )
                         return True
         else:  # Linux/macOS
             # Find PID using the port
@@ -89,7 +92,9 @@ def _kill_port(port: int) -> bool:
             if result.stdout:
                 pid = result.stdout.strip()
                 # Kill the process
-                subprocess.run(f'kill -9 {pid}', shell=True, capture_output=True)
+                subprocess.run(
+                    f'kill -9 {pid}', shell=True, capture_output=True
+                )
                 return True
     except Exception:
         return False
@@ -120,13 +125,19 @@ def main() -> None:
         sock.bind((args.host, args.port))
         sock.close()
     except OSError:
-        print(f"Port {args.port} is already in use. Closing existing process...")
+        print(
+            f"Port {args.port} is already in use. "
+            "Closing existing process..."
+        )
         if _kill_port(args.port):
             print(f"Successfully closed port {args.port}.")
             time.sleep(0.5)  # Give the OS time to release the port
         else:
             print(f"Could not automatically close port {args.port}.")
-            print(f"Try using a different port: ontomonster --port {args.port + 1}")
+            print(
+                "Try using a different port: "
+                f"ontomonster --port {args.port + 1}"
+            )
             return
 
     print(f"OntoMonster -> {url}")

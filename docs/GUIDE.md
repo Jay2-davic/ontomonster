@@ -143,7 +143,7 @@ When you save, OntoMonster stores your work in `<org>/save/`. Each org has one s
 
 ## 4. Create and edit terms
 
-Terms are the basic units in your ontology. Each term has a label, definition, and relationships.
+Terms are the basic units in your ontology. A term can be a class (a type of thing) or a property (a type of relationship). Each term has a label, definition, and relationships.
 
 ![Term editor panel](img/04_term_editor.png)
 
@@ -167,6 +167,7 @@ Terms are the basic units in your ontology. Each term has a label, definition, a
 A term can be:
 - **subclass of**: A type of class (example: "Dog" is a subclass of "Animal")
 - **type**: An instance of a class (example: "Fido" is a type of "Dog")
+- **subproperty of**: A type of property (example: "hasSibling" is a subproperty of "hasRelative")
 
 To change the category:
 1. Click the category dropdown.
@@ -177,8 +178,8 @@ To change the category:
 1. Click in the **Label** field. Type the new label.
 2. Click in the **Definition** field. Type the definition.
 3. To add a relationship, click **Add relationship**.
-4. Select a predicate from the dropdown.
-5. Type a value or use autofill (see Section 5).
+4. Select a predicate (a property or relationship type) from the dropdown.
+5. Type a value or use autofill (see Section 6).
 
 Your changes save automatically.
 
@@ -421,7 +422,7 @@ The map shows your terms and how they connect.
 |---|---|---|
 | ![Hierarchy](img/guide/III_map_focus.png) | ![Star](img/guide/map_star_button.png) | ![Bloom](img/guide/III_map_bloom.png) |
 
-**Hierarchy view** (Focus mode):
+**Hierarchy view**:
 - Shows parent-child relationships
 - Terms are in levels
 - Good for seeing the structure
@@ -431,14 +432,14 @@ The map shows your terms and how they connect.
 - All connections radiate out
 - Good for seeing one term's relationships
 
-**Bloom view**:
+**Bloom view** (accessed with the **Full** button):
 - Shows all terms spread out
 - Good for seeing the full network
 
 ### How to change the view
 
 Click the buttons at the top of the map:
-- **Focus** / **Bloom**: Changes the layout style
+- **Single** / **Full**: Changes the layout style
 - **Hierarchy** / **Star**: Changes how connections show
 
 ### Map controls
@@ -586,6 +587,8 @@ OntoMonster creates five files for each workspace:
 - `<workspace>.rdf` - RDF/XML format (legacy)
 - `<workspace>.jsonld` - JSON-LD format (JSON-based)
 
+The exported OWL files include both `owl:Class` definitions (for classes) and `owl:ObjectProperty` definitions (for properties).
+
 **Schema format**:
 - `<workspace>.yaml` - LinkML schema definition
 
@@ -598,4 +601,47 @@ Files go to: `<org>_workspace/` folder in your Internal Ontology Location.
 
 OntoMonster also updates the `<org>_consolidate/` bundle. This bundle combines all workspaces in the org.
 
+### Properties as terms
 
+Properties are relationships between terms. OntoMonster supports `owl:ObjectProperty` entries as first-class terms alongside classes.
+
+**Example:**
+- Create a property called "hasComponent"
+- Define it as a subproperty of "hasPart"
+- Use it to connect class terms in your ontology
+
+Properties appear in **My Terms** just like classes. They have labels, definitions, and can have parent properties using `rdfs:subPropertyOf`.
+
+## Quick reference
+
+### Install and run
+
+Use pip:
+
+```bash
+pip install -e .
+ontomonster
+```
+
+Use Pixi:
+
+```bash
+pixi install
+pixi run ontomonster
+```
+
+The browser opens to http://127.0.0.1:8000. Use these options to change this:
+
+```bash
+ontomonster --port 8001        # Use a different port
+ontomonster --no-browser       # Do not open the browser
+```
+
+### Work flow in six steps
+
+1. Select **Load existing**, or select **Start a new project**.
+2. Select an **Org**. Then select or create a **Workspace**.
+3. Write terms in the inspector. Use **autofill** to match values to the loaded reference ontologies.
+4. Run **Scan** to find problems.
+5. Run **Export**. The app writes five files to `<org>_workspace/` and updates `<org>_consolidate/`. If a reference does not resolve, the export stops and shows the problems.
+6. Select **Reference > Glossary** to browse the loaded ontologies.

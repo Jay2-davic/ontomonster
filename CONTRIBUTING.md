@@ -113,12 +113,41 @@ changed and why, not how.
 - Add docstrings for functions and classes
 - Run `pycodestyle` before committing
 
+### Code standards
+
+- Use type hints in function signatures.
+- Use `logging.getLogger("onto_monster")`. Do not use `print()` in
+  application code.
+- Catch specific exceptions. Use a broad `except Exception` only when
+  needed, and add a comment that says why.
+- Return structured errors from API endpoints with
+  `make_error_response()`. The body has `error`, and optionally `detail`
+  and `code`.
+- Write user-facing documentation in ASD-STE-100 simplified technical
+  English.
+
+### Configuration
+
+Copy `.env.example` to `.env` to set these variables:
+
+- `ONTO_MONSTER_LOG`: log level (DEBUG, INFO, WARNING, ERROR). The
+  default is INFO.
+- `ONTO_MONSTER_CORS_ORIGINS`: comma-separated list of allowed CORS
+  origins. The default allows `http://localhost:8000` and
+  `http://127.0.0.1:8000`. Never use `*` in production.
+
+The app has two health endpoints:
+
+- `GET /health` returns `{"status": "ok"}` when the server runs.
+- `GET /ready` returns the readiness state, including the reference
+  cache. It returns HTTP 503 until a project is open.
+
 ### Testing
 
 - Test your changes locally before submitting
 - Run the application and verify functionality:
   ```bash
-  pixi run start  # or: ./run.sh
+  pixi run ontomonster  # or: ontomonster
   ```
 - If you modify the UI, test in multiple browsers
 - For data import features, test with sample files
@@ -126,7 +155,7 @@ changed and why, not how.
 ### Documentation
 
 - Update the [User Guide](docs/GUIDE.md) for user-facing changes
-- Update [Architecture](docs/architecture.md) for design changes
+- Update the [Architecture](docs/MAINTAINING.md#architecture) section for design changes
 - Update [CHANGELOG.md](CHANGELOG.md) with notable changes
 - Regenerate screenshots if UI changes (see [docs/MAINTAINING.md](docs/MAINTAINING.md)):
   ```bash

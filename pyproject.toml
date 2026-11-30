@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Local ontology authoring tool aligned with BFO and CCO"
 readme = "README.md"
 license = { text = "BSD-3-Clause" }
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 authors = [
     { name = "LLNL Data Infrastructure & Workflows Team" }
 ]
@@ -14,11 +14,10 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: BSD License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering",
 ]
 
@@ -29,6 +28,7 @@ dependencies = [
     "PyYAML>=6.0",
     "linkml>=1.7",
     "pyarrow>=14",
+    "tomli>=2.0; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]

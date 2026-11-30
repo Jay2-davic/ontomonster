@@ -339,7 +339,10 @@ def _parse_file_wrapper(args):
         # If path_str wasn't unpacked yet, get it from args
         if path_str is None:
             path_str, _ = args
-        logger.error("refcache: exception parsing %s: %s", Path(path_str).name, str(e))
+        logger.error(
+            "refcache: exception parsing %s: %s",
+            Path(path_str).name, str(e),
+        )
         return path_str, {"file": Path(path_str).name}, str(e)
 
 
@@ -400,7 +403,10 @@ def build_crosswalk(records: list, value_scopes: dict, overrides: dict,
             if len(namespaces) != 2:
                 continue
             primary = rule.get("prefer", namespaces[0])
-            alternate = [ns for ns in namespaces if ns != primary][0] if len(namespaces) == 2 else None
+            alternate = (
+                [ns for ns in namespaces if ns != primary][0]
+                if len(namespaces) == 2 else None
+            )
             if not alternate:
                 continue
 
@@ -458,8 +464,10 @@ def build_crosswalk(records: list, value_scopes: dict, overrides: dict,
                     # Check never_link overrides
                     never = False
                     for override in overrides.get("never_link", []):
-                        if (override.get(ns1) == code1 and
-                            override.get(ns2) == code2):
+                        if (
+                            override.get(ns1) == code1
+                            and override.get(ns2) == code2
+                        ):
                             never = True
                             break
                     if never:
@@ -660,12 +668,17 @@ def build(
             parse_jobs_sequential = []
 
             for x in todo_sorted:
-                s, p, sha, slug, state, version, dup_of, have_side, size, mtime = x
+                (s, p, sha, slug, state, version, dup_of, have_side,
+                 size, mtime) = x
                 if not dup_of and (state != "unchanged" or not have_side):
                     declared_pfx = filename_to_prefix.get(p.name)
-                    job = (str(p), p, sha, slug, s, version, size, mtime, declared_pfx)
+                    job = (
+                        str(p), p, sha, slug, s, version, size, mtime,
+                        declared_pfx,
+                    )
 
-                    # Large files parsed sequentially to avoid resource contention
+                    # Parse large files one by one. This avoids
+                    # resource contention.
                     if size >= LARGE_FILE_THRESHOLD:
                         parse_jobs_sequential.append(job)
                     else:
@@ -679,17 +692,26 @@ def build(
                     len(parse_jobs_sequential)
                 )
                 for job in parse_jobs_sequential:
-                    path_str, p, sha, slug, s, version, size, mtime, declared_pfx = job
-                    logger.info("Parsing large file: %s (%.2f MB)", p.name, size / (1024*1024))
+                    (path_str, p, sha, slug, s, version, size, mtime,
+                     declared_pfx) = job
+                    logger.info(
+                        "Parsing large file: %s (%.2f MB)",
+                        p.name, size / (1024 * 1024),
+                    )
                     _set(
                         phase="parse",
                         file=p.name,
                         done=parsed_n,
-                        total=len(parse_jobs_sequential) + len(parse_jobs_parallel),
+                        total=(
+                            len(parse_jobs_sequential)
+                            + len(parse_jobs_parallel)
+                        ),
                         note="parsing large file",
                     )
                     try:
-                        path_str, rec, err = _parse_file_wrapper((path_str, declared_pfx))
+                        path_str, rec, err = _parse_file_wrapper(
+                            (path_str, declared_pfx)
+                        )
                         if err:
                             rec["error"] = err
                         parsed_results[path_str] = rec
@@ -974,7 +996,9 @@ def build_async(refdir: Path, sources: list, sources_yaml_data=None):
 
     def run():
         try:
-            _RESULT["records"] = build(refdir, sources, True, sources_yaml_data)
+            _RESULT["records"] = build(
+                refdir, sources, True, sources_yaml_data
+            )
         except Exception as e:  # noqa: BLE001
             _set(phase="error", note=str(e))
 

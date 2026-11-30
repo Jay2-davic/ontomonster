@@ -162,12 +162,12 @@ _CCO_BY_DTYPE = {
 }
 
 
-def cco_for(datatype, multivalued=False):
+def cco_for(datatype, isList=False):
     """Return a confident CCO superclass for a field with ONE value.
 
     Otherwise return None.
     """
-    if multivalued:
+    if isList:
         return None
     return _CCO_BY_DTYPE.get(datatype or "")
 
@@ -209,7 +209,7 @@ def leaf(
     datatype=None,
     dt_conf=0.0,
     enum=None,
-    multivalued=False,
+    isList=False,
     sensitive=False,
     samples=None,
     group=None,
@@ -224,7 +224,7 @@ def leaf(
         predicate=None,  # The predicate is deferred.
         subclassOf=subclassOf,  # A confident CCO class, or None.
         enum=enum,
-        multivalued=multivalued,
+        isList=isList,
         sensitive=sensitive,
         group=group,
         confidence=round(dt_conf, 2),
@@ -375,7 +375,7 @@ def read_csv(raw_bytes, filename, sample_rows=400):
         elif _looks_like_id(lbl):
             sc = _DICE
         else:
-            sc = cco_for(dtype, multivalued=False)
+            sc = cco_for(dtype, isList=False)
         target["leaves"].append(
             leaf(
                 lbl,
@@ -846,7 +846,7 @@ def _walk_features(features, descs, container, parents, path=""):
             )
             _walk_features(sub, descs, cls, parents, path=f"{full}.")
         elif isinstance(sub, dict) and "dtype" in sub:
-            # A sequence or list of a scalar becomes a multivalued leaf
+            # A sequence or list of a scalar becomes a isList leaf
             # on the container.
             dt = xmap(sub["dtype"])
             kind = "sequence" if seq else "struct"
@@ -856,8 +856,8 @@ def _walk_features(features, descs, container, parents, path=""):
                     definition=desc,
                     datatype=dt,
                     dt_conf=1.0,
-                    multivalued=seq,
-                    subclassOf=cco_for(dt, multivalued=seq),
+                    isList=seq,
+                    subclassOf=cco_for(dt, isList=seq),
                     provenance=f"hf:features:{full} ({kind})",
                 )
             )
@@ -869,7 +869,7 @@ def _walk_features(features, descs, container, parents, path=""):
                     definition=desc,
                     datatype=dt,
                     dt_conf=1.0,
-                    subclassOf=cco_for(dt, multivalued=False),
+                    subclassOf=cco_for(dt, isList=False),
                     provenance=f"hf:features:{full} (dtype={feat['dtype']})",
                 )
             )
@@ -878,7 +878,7 @@ def _walk_features(features, descs, container, parents, path=""):
                 leaf(
                     name,
                     definition=desc,
-                    multivalued=seq,
+                    isList=seq,
                     provenance=f"hf:features:{full}",
                 )
             )
@@ -1110,7 +1110,7 @@ def read_hf_card(raw_bytes, filename):
                             definition=_clean_desc(desc),
                             datatype=dt,
                             dt_conf=(0.9 if dt != "xsd:string" else 0.4),
-                            subclassOf=cco_for(dt, multivalued=False),
+                            subclassOf=cco_for(dt, isList=False),
                             provenance="md:Data Fields:%s" % (nm,),
                         )
                     )
@@ -1332,10 +1332,10 @@ def read_json(raw_bytes, filename, max_depth=6):
                     datatype=("xsd:string" if enum else dt),
                     dt_conf=conf,
                     enum=enum,
-                    multivalued=mv,
+                    isList=mv,
                     sensitive=is_sensitive(_scalars(vals)),
                     group="JSON dataset",
-                    subclassOf=(None if enum else cco_for(dt, multivalued=mv)),
+                    subclassOf=(None if enum else cco_for(dt, isList=mv)),
                     provenance=f"json:{k}",
                 )
             )
@@ -1424,7 +1424,7 @@ def read_json(raw_bytes, filename, max_depth=6):
                             k,
                             datatype=dt,
                             dt_conf=conf,
-                            multivalued=mv,
+                            isList=mv,
                             group=name,
                             provenance=f"json:{name}.{k}",
                         )
@@ -1557,9 +1557,9 @@ def read_parquet(raw_bytes, filename, sample_rows=500):
                 fname,
                 datatype=dt,
                 dt_conf=1.0,
-                multivalued=multiv,
+                isList=multiv,
                 subclassOf=(
-                    cco_for(dt, multivalued=multiv) or _ICE
+                    cco_for(dt, isList=multiv) or _ICE
                 ),  # A value field is content: ICE.
                 provenance=prov_prefix + fname + f" ({ftype})",
             )
@@ -1598,7 +1598,7 @@ def read_parquet(raw_bytes, filename, sample_rows=500):
             target = group_terms[grp]
         enum = detect_enum(col)
         dt = maparrow(field.type)
-        sc = None if enum else (cco_for(dt, multivalued=False) or _ICE)
+        sc = None if enum else (cco_for(dt, isList=False) or _ICE)
         target["leaves"].append(
             leaf(
                 lbl,

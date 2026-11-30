@@ -56,7 +56,7 @@ OntoMonster qualifies as research software. Consider submitting to JOSS:
 ### Requirements
 - [x] Open source license (BSD-3-Clause)
 - [x] README with installation and usage
-- [x] Statement of need (in docs/architecture.md)
+- [x] Statement of need (in docs/MAINTAINING.md#architecture)
 - [ ] Example usage (add to docs if submitting)
 - [ ] Tests (add if submitting)
 - [ ] Community guidelines (CODE_OF_CONDUCT.md, CONTRIBUTING.md)

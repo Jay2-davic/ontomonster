@@ -32,11 +32,14 @@ There is one writer. The last write wins.
 from __future__ import annotations
 
 import json
+import logging
 import datetime as _dt
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+
+logger = logging.getLogger("onto_monster")
 
 HISTORY = "history.parquet"
 
@@ -414,9 +417,9 @@ def save_version(
     )
     pq.write_table(table, _path(save_dir))
     n_terms = len({r["term_id"] for r in new_rows}) if new_rows else 0
-    print(
-        f"[parquet] saved {workspace} v{ver} ({bump}, {n_terms} terms, "
-        f"{len(groups or [])} groups, parent={cur or '-'})"
+    logger.info(
+        "[parquet] saved %s v%s (%s, %d terms, %d groups, parent=%s)",
+        workspace, ver, bump, n_terms, len(groups or []), cur or "-",
     )
     return {
         "workspace": workspace,

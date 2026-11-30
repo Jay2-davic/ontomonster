@@ -33,6 +33,7 @@ import logging as _logging
 # not match its datatype. These are data issues that the app shows in
 # Scan. Do not fill the server console with them.
 _logging.getLogger("rdflib.term").setLevel(_logging.ERROR)
+logger = _logging.getLogger("onto_monster")
 
 IAO = URIRef("http://purl.obolibrary.org/obo/IAO_0000115")
 XSD = "http://www.w3.org/2001/XMLSchema#"
@@ -476,6 +477,7 @@ def build_graph(project: dict, prefixes: dict | None = None) -> Graph:
                 "om:valueSet",
                 "om:enumValue",
                 "om:valueSetRef",
+                "om:isList",
             ):
                 continue  # Internal markers never become a stray triple.
             if (
@@ -576,10 +578,11 @@ if __name__ == "__main__":
     import json
     import sys
 
-    print(
+    sys.stdout.write(
         json.dumps(
             import_project_from_text(open(sys.argv[1]).read()), indent=2
         )[:2000]
+        + "\n"
     )
 
 
@@ -599,15 +602,14 @@ def load_project(location) -> dict:
     - ontologies/: references with the role "mid-level".
     - universal/: references with the role "universal".
 
-    The function prints the progress to stdout. The uvicorn console
-    shows it.
+    The function logs the progress. The uvicorn console shows it.
     """
     from .ontology_loader import load_ontologies
 
     loc = _Path(location).expanduser()
-    print(f"[load_project] folder: {loc}")
+    logger.info("[load_project] folder: %s", loc)
     if not loc.is_dir():
-        print("[load_project] ERROR: not a directory")
+        logger.error("[load_project] not a directory")
         return {"error": f"Project folder not found: {loc}"}
 
     references = []
@@ -618,12 +620,12 @@ def load_project(location) -> dict:
             for o in loaded:
                 o["role"] = role
                 references.append(o)
-            print(
-                f"[load_project] {sub}/ -> {len(loaded)} reference file(s) "
-                f"[{role}]"
+            logger.info(
+                "[load_project] %s/ -> %d reference file(s) [%s]",
+                sub, len(loaded), role,
             )
         else:
-            print(f"[load_project] {sub}/ not present")
+            logger.info("[load_project] %s/ not present", sub)
 
     workspaces, errors = [], []
     tdir = loc / "ttl"
@@ -631,7 +633,9 @@ def load_project(location) -> dict:
         files = [
             f for f in sorted(tdir.glob("*")) if f.suffix.lower() in _TERM_EXTS
         ]
-        print(f"[load_project] ttl/ -> {len(files)} candidate file(s)")
+        logger.info(
+            "[load_project] ttl/ -> %d candidate file(s)", len(files)
+        )
         for f in files:
             try:
                 pj = import_project_from_text(
@@ -639,11 +643,13 @@ def load_project(location) -> dict:
                 )
             except Exception as e:  # noqa: BLE001
                 errors.append(f"{f.name}: {e}")
-                print(f"[load_project]   ws THREW: {f.name}: {e}")
+                logger.error("[load_project] ws THREW: %s: %s", f.name, e)
                 continue
             if pj.get("error"):
                 errors.append(f"{f.name}: {pj['error']}")
-                print(f"[load_project]   ws ERROR: {f.name}: {pj['error']}")
+                logger.error(
+                    "[load_project] ws ERROR: %s: %s", f.name, pj["error"]
+                )
                 continue
             references.extend(pj.get("references", []))
             workspaces.append(
@@ -655,13 +661,12 @@ def load_project(location) -> dict:
                     "file": f.name,
                 }
             )
-            print(
-                f"[load_project]   ws OK: {f.name} "
-                f"({len(pj.get('terms', []))} terms, "
-                f"prefix={pj.get('prefix')})"
+            logger.info(
+                "[load_project] ws OK: %s (%d terms, prefix=%s)",
+                f.name, len(pj.get("terms", [])), pj.get("prefix"),
             )
     else:
-        print("[load_project] ttl/ not present")
+        logger.info("[load_project] ttl/ not present")
 
     # Remove duplicate references by IRI. The entries of a subfolder
     # with a role tag come first and win.
@@ -686,9 +691,10 @@ def load_project(location) -> dict:
     else:
         prefix, iri, terms = "ex", "http://example.org/ontology/", []
 
-    print(
-        f"[load_project] DONE: {len(workspaces)} workspace(s), "
-        f"{len(refs)} reference(s), {len(errors)} error(s)"
+    logger.info(
+        "[load_project] DONE: %d workspace(s), %d reference(s), "
+        "%d error(s)",
+        len(workspaces), len(refs), len(errors),
     )
     out = {
         "prefix": prefix,
