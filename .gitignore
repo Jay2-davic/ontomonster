@@ -24,3 +24,5 @@ src/ontomonster/data/ontologies/*
 
 # OS
 .DS_Store
+.code-review-graph/
+graphify-out/

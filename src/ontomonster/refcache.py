@@ -1039,8 +1039,17 @@ def search(
             by = _read_terms(refdir, slug)
         except Exception:  # noqa: BLE001
             continue
+        ns_iri = ns.get(prefix, "") or ""
+        if prefix == "obo":
+            ns_iri = "http://purl.obolibrary.org/obo/"
         for t in by[want]:
             if t["pfx"] != prefix:
+                continue
+            # Imported terms are stored under the importing ontology's
+            # prefix, so the IRI must sit under this prefix's namespace
+            # to count as a true member of that prefix.
+            iri_now = t.get("u", "") or ""
+            if ns_iri and iri_now and not iri_now.startswith(ns_iri):
                 continue
             if (
                 ql

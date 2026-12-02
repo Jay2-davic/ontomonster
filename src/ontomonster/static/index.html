@@ -642,6 +642,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
         <div class="dropmenu" id="aboutMenu">
           <button class="tbtn" id="whoBtn"><span class="ic">&#8505;</span><span class="lbl">About</span></button>
           <button class="tbtn" id="viewOntosBtn" title="Browse the loaded reference ontologies"><span class="ic">&#128218;</span><span class="lbl">Glossary</span></button>
+          <button class="tbtn" id="updateRefBtn" type="button" title="Rebuild the reference cache from the reference ontology files"><span class="ic">&#8635;</span><span class="lbl">Update References</span></button>
         </div>
       </div>
       <div class="dropmenu" id="verMenu"></div>
@@ -881,7 +882,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       qb:"http://purl.org/linked-data/cube#",schema:"https://schema.org/",
       qudt:"http://qudt.org/schema/qudt/",unit:"http://qudt.org/vocab/unit/",quantitykind:"http://qudt.org/vocab/quantitykind/",
       cco:"https://www.commoncoreontologies.org/",iof:"https://spec.industrialontologies.org/ontology/core/Core/",
-      pmd:"https://w3id.org/pmd/co/",emmo:"https://w3id.org/emmo#",
+      pmd:"https://w3id.org/pmd/co/",
       obo:_OBO,terms:"http://purl.org/dc/terms/"
     };
     // The app does not hard-code the namespaces of domain ontologies (OBO and others). It reads
@@ -1149,8 +1150,8 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   function acDedupByIRI(items){
     const byIRI={};
     items.forEach(it=>{
-      let u="";
-      if(it.pfx&&ONTOS[it.pfx]&&ONTOS[it.pfx].classes&&ONTOS[it.pfx].classes[it.code]){
+      let u=it.iri||"";
+      if(!u&&it.pfx&&ONTOS[it.pfx]&&ONTOS[it.pfx].classes&&ONTOS[it.pfx].classes[it.code]){
         u=ONTOS[it.pfx].classes[it.code].u||"";
       }
       if(!u){
@@ -1295,7 +1296,9 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   function predParts(pred){const i=(pred||"").indexOf(":");if(i<0)return {prefix:userPrefix,local:pred||"",sel:""};const p=pred.slice(0,i),l=pred.slice(i+1);return {prefix:p,local:l,sel:(p===userPrefix?"":p)};}
   function relDisplay(pred){if(!pred)return "";if(PRED_INFO[pred])return PRED_INFO[pred].name;if(STD_BYCODE[pred])return STD_BYCODE[pred];if(REQ_META[pred])return REQ_META[pred].name;const pp=predParts(pred);if(isOnto(pp.sel)){const o=ONTOS[pp.sel];if(o.propByCode&&o.propByCode[pp.local])return o.propByCode[pp.local].l;if(o.classes&&o.classes[pp.local])return o.classes[pp.local].l;}const iri=_computeIRI(pp.prefix,pp.local);if(iri){const rec=_resolveByIRI(iri);if(rec&&rec.kind==="prop"){const ro=ONTOS[rec.pfx];if(ro&&ro.propByCode&&ro.propByCode[rec.code])return ro.propByCode[rec.code].l;}if(rec&&rec.kind==="class"){const ro=ONTOS[rec.pfx];if(ro&&ro.classes&&ro.classes[rec.code])return ro.classes[rec.code].l;}}return pp.local;}
   const REL_PLAIN=["rdf","rdfs","skos","dcterms","owl"];
-  function relNsList(){const own=userPrefix;const ont=Object.keys(ONTOS).filter(p=>p&&p!==own&&((ONTOS[p].props||[]).length>0)).sort();const rest=new Set();REL_PLAIN.forEach(p=>{if(p&&p!==own&&!ONTOS[p])rest.add(p);});return ont.concat([...rest]);}
+  // Allowed namespaces for BFO-aligned ontology app
+  const NS_KEEP=["rdf","rdfs","owl","dcterms","prov","dc","foaf","skos","schema","dcat","vann","sh","cco","bfo","iof","obo","pmd"];
+  function relNsList(){return Object.keys(ONTOS).filter(p=>ONTOS[p].props.length>0).sort();}
   function relPfxOpts(sel){let arr=relNsList();if(sel&&!arr.includes(sel))arr=arr.concat([sel]);let h='<option value=""'+(sel===""?' selected':'')+'>\u2022</option>';arr.forEach(p=>{h+='<option value="'+p+'"'+(p===sel?' selected':'')+'>'+p+'</option>';});return h;}
   function resolvePropIn(p,t){t=(t||"").trim();const o=ONTOS[p];const cands=[t.toLowerCase(),t.toLowerCase().replace(/_/g," ")];if(o){if(o.propByCode&&o.propByCode[t])return t;if(o.classes&&o.classes[t])return t;if(o.codeIdx&&o.codeIdx[t.toLowerCase()])return o.codeIdx[t.toLowerCase()];for(const k of cands){if(o.propIdx&&o.propIdx[k])return o.propIdx[k];if(o.clsIdx&&o.clsIdx[k])return o.clsIdx[k];}}
     if(STD_PROPS[p]){for(const [c,l] of STD_PROPS[p]){if(cands.indexOf(l.toLowerCase())>=0||c.toLowerCase()===t.toLowerCase())return c;}}
@@ -1303,9 +1306,10 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     return null;}
   function rebuildPred(c,rawArg){const inp=treeEl.querySelector('[data-rel="'+c.id+'"]'),psel=treeEl.querySelector('[data-relpfx="'+c.id+'"]');const raw=(rawArg!==undefined?rawArg:(inp?inp.value:""));const pre=(psel?psel.value:"");const txt=(raw||"").trim();
     c.relPfx=pre;if(txt===""){c.pred="";return;}if(pre===""){c.pred=txt;}else{const code=resolvePropIn(pre,txt);c.pred=pre+":"+(code||txt);}}
+  // TODO: Lazy load from /api/glossary instead of ONTOS
   function relOpts(sel){let h="";const known=Object.keys(ONTOS).some(pr=>ONTOS[pr].props.some(p=>pr+":"+p.c===sel));if(sel&&!known){h+='<option value="'+escA(sel)+'" selected>'+esc(relLabel(sel))+'</option>';}Object.keys(ONTOS).forEach(pr=>{const o=ONTOS[pr];if(!o.props.length)return;h+='<optgroup label="'+pr+'">'+o.props.map(p=>{const code=pr+":"+p.c;return '<option value="'+escA(code)+'"'+(code===sel?' selected':'')+'>'+esc(p.l)+'</option>';}).join("")+'</optgroup>';});return h;}
   function dtOpts(sel){var has=DTYPES.indexOf(sel)>=0;var list=has?DTYPES:[sel].concat(DTYPES);return list.map(d=>'<option value="'+d+'"'+(d===sel?' selected':'')+'>'+(d.indexOf("xsd:")===0?d.slice(4):d)+'</option>').join("");}
-  function nsOptList(plainArr){const own=userPrefix;const ont=Object.keys(ONTOS).filter(p=>p&&p!==own).sort();const rest=new Set();(plainArr||[]).forEach(p=>{if(p&&p!==own&&!ONTOS[p])rest.add(p);});return ont.concat([...rest]);}  /* The dropdown has your namespace, the loaded mid-level ontologies and the base vocabularies. It has no raw scraped prefixes. */
+  function nsOptList(plainArr){const own=userPrefix;const keep=NS_KEEP;const ok=p=>p&&(p===own||keep.includes(p));/* Show common vocabularies even if their files are not loaded. */const std=keep.filter(p=>ONTOS[p]||STD_PREFIXES[p]);const ont=[...new Set(std.concat(Object.keys(ONTOS).filter(ok)))].sort();const rest=new Set();(plainArr||[]).forEach(p=>{if(ok(p)&&!ONTOS[p])rest.add(p);});if(own&&!ont.includes(own))rest.add(own);return ont.concat([...rest]);}  /* Dropdown: common ontologies and your prefix. Autofill uses all. */
   function nsOpts(sel,plainArr){let arr=nsOptList(plainArr);if(sel&&!arr.includes(sel))arr=arr.concat([sel]);let h='<option value=""'+(sel===""?' selected':'')+'>\u2022</option>';arr.forEach(p=>{h+='<option value="'+p+'"'+(p===sel?' selected':'')+'>'+p+'</option>';});return h;}
   function pfxOpts(sel){return nsOpts(sel,PLAIN);}
 
@@ -3427,7 +3431,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     o.style.cssText="position:fixed;inset:0;z-index:9000;background:rgba(20,22,26,.82);display:flex;align-items:center;justify-content:center;font:14px/1.5 system-ui,Segoe UI,Arial";
     o.innerHTML=
      '<div style="background:#fff;color:#1c2024;width:720px;max-width:94vw;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden">'
-     +'<div style="padding:18px 22px;border-bottom:1px solid #eceae3"><div style="font-size:18px;font-weight:600">Onto Monster</div><div style="color:#6a6a66;font-size:12.5px">Load existing ontology locations, or start a new project.</div></div>'
+     +'<div style="padding:18px 22px;border-bottom:1px solid #eceae3"><div style="font-size:18px;font-weight:600">Onto Monster</div></div>'
      +'<div id="pErr" style="display:none;margin:12px 22px 0;padding:8px 10px;background:#fcebeb;color:#791f1f;border-radius:8px;font-size:12.5px"></div>'
      +'<div style="display:flex;gap:0">'
        +'<div style="flex:1;padding:18px 22px;border-right:1px solid #eceae3">'
@@ -3436,16 +3440,14 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
          +'<div style="display:flex;gap:6px"><input id=refRoot class=pi placeholder="\u2026/reference-ontologies"><button id=refBrowse class=pbtn2>Browse\u2026</button></div>'
          +'<label class=pl>Internal Ontology Location <span id=intOk style="font-weight:600"></span></label>'
          +'<div style="display:flex;gap:6px"><input id=intRoot class=pi placeholder="\u2026/internal-ontology"><button id=intBrowse class=pbtn2>Browse\u2026</button></div>'
-         +'<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#555;margin-top:10px;cursor:pointer"><input type=checkbox id=keepNs> Keep original namespaces on my terms (don\u2019t strip)</label>'
          +'<button id=loadBtn class=pbtn style="margin-top:10px">Load</button>'
-         +'<div style="color:#8a8a85;font-size:12px;margin-top:10px">Opens your work from the Internal Ontology Location and loads the reference ontologies for autofill. By default, your own terms are made local (your own namespace prefix is stripped; references like <code>obo:</code> are kept).</div>'
+         +'<label class=pl style="display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer"><input id=forceRebuild type=checkbox> Force full rebuild of reference cache</label>'
        +'</div>'
        +'<div style="flex:1;padding:18px 22px">'
          +'<div style="font-weight:600;margin-bottom:10px">Start a new project</div>'
          +'<label class=pl>New Reference Ontology Location</label><div style="display:flex;gap:6px"><input id=newRef class=pi placeholder="\u2026/reference-ontologies"><button id=newRefBrowse class=pbtn2>Browse\u2026</button></div>'
          +'<label class=pl>New Internal Ontology Location</label><div style="display:flex;gap:6px"><input id=newInt class=pi placeholder="\u2026/internal-ontology"><button id=newIntBrowse class=pbtn2>Browse\u2026</button></div>'
-         +'<button id=createBtn class=pbtn style="margin-top:12px">Create folders &amp; start</button>'
-         +'<div style="color:#8a8a85;font-size:12px;margin-top:10px">Creates the empty folder structure at both locations (reference: <code>reference_ontos/</code>, <code>archive_ontos/</code>; internal: <code>save/</code>, <code>refcache/</code>).</div>'
+         +'<button id=createBtn class=pbtn style="margin-top:10px">Create folders &amp; start</button>'
        +'</div>'
      +'</div></div>';
     document.body.appendChild(o);
@@ -3462,6 +3464,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     document.getElementById("newIntBrowse").onclick=function(){pickFolder("Choose where to create the Internal Ontology Location","newInt",this);};
     // Load existing.
     document.getElementById("loadBtn").onclick=function(){_perr("");
+      var force = !!document.getElementById("forceRebuild").checked;
       var btn=this, ref=document.getElementById("refRoot").value.trim(), intl=document.getElementById("intRoot").value.trim();
       if(!intl){_perr("Internal Ontology Location is required.");return;}
       var _t=btn.textContent; btn.disabled=true; btn.style.opacity=".7"; btn.textContent="Loading\u2026";
@@ -3473,7 +3476,10 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
         if(typeof applyProjectStatus==="function")applyProjectStatus(st);   // Restore the save/ work and fill the org selector.
         hideChooser();
         if(typeof setRefTitle==="function")setRefTitle("Preparing reference ontologies");
-        if(typeof runRefcache==="function")runRefcache();                   // Show a progress overlay while the references are parsed again.
+        // Show a progress overlay while the references are parsed again.
+        // A forced rebuild clears the catalog first so no stale entries remain.
+        if(force){_papi("/api/refcache/clear",{}).catch(function(){}).then(function(){if(typeof runRefcache==="function")runRefcache();});}
+        else{if(typeof runRefcache==="function")runRefcache();}
       }).catch(e=>{btn.disabled=false;btn.style.opacity="";btn.textContent=_t;if(typeof hideRefOverlay==="function")hideRefOverlay();_perr("Load failed: "+(e&&e.message||e));});};
     // Start a new project.
     document.getElementById("createBtn").onclick=function(){_perr("");
@@ -3510,7 +3516,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   function setRefTitle(t){_refOverlay();var e=document.getElementById("reftitle");if(e)e.textContent=t;}
   function showRefOverlay(){_refOverlay().classList.add("show");}
   function hideRefOverlay(){const el=document.getElementById("refov");if(el)el.classList.remove("show");}
-  function updateRefOverlay(p){_refOverlay();const ph=document.getElementById("refphase"),fl=document.getElementById("reffile"),fill=document.getElementById("reffill");const names={load:"Loading cache",check:"Checking files against cache",parse:"Parsing new ontologies (one-time)",ready:"Ready",error:"Problem preparing cache",idle:"Loading cache"};if(ph)ph.textContent=names[p.phase]||p.phase;const tot=p.total||0,done=p.done||0;const pct=tot?Math.round(done/tot*100):(p.phase==="ready"?100:8);if(fill)fill.style.width=Math.max(6,pct)+"%";if(fl)fl.textContent=p.file?(p.file+(p.note?" \u2014 "+p.note:"")):(p.note||"");}
+  function updateRefOverlay(p){_refOverlay();const ph=document.getElementById("refphase"),fl=document.getElementById("reffile"),fill=document.getElementById("reffill");const names={load:"Loading",check:"Checking files against cache",parse:"Parsing new ontologies (one-time)",ready:"Ready",error:"Problem preparing cache",idle:"Loading"};const tot=p.total||0,done=p.done||0;if(ph){const base=names[p.phase]||p.phase;ph.textContent=p.file?(base+": "+p.file+(tot?" ("+done+"/"+tot+")":"")):base;}const pct=tot?Math.round(done/tot*100):(p.phase==="ready"?100:8);if(fill)fill.style.width=Math.max(6,pct)+"%";if(fl)fl.textContent=p.file?(p.file+(p.note?" \u2014 "+p.note:"")):(p.note||"");}
   function runRefcache(done){showRefOverlay();updateRefOverlay({phase:"load",done:0,total:0});_papi("/api/refcache/build",{}).then(()=>pollRefcache(done)).catch(()=>{hideRefOverlay();if(done)done();});}
   var refPollCount=0;
   function pollRefcache(done){
@@ -4187,7 +4193,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     out.sort(function(a,b){return (a.name||"").toLowerCase().localeCompare((b.name||"").toLowerCase());});return out;}
   // Subject-domain grouping from the OBO Foundry registry (and extras that are not OBO). This is
   // only for convenience in the view.
-  var ONTO_DOMAIN={"ado":"medical","afpo":"biology","agro":"environment & agriculture","aism":"biology","amphx":"biology","apo":"biology","apollo_sv":"medical","aro":"biology","bco":"biology","bfo":"upper","bibo":"information & metadata","bmont":"medical","bspo":"biology","bto":"biology","cco":"upper","cdao":"biology","cdno":"biology","chebi":"chemistry","cheminf":"chemistry","chiro":"chemistry","chmo":"medical","cido":"medical","cio":"information & metadata","cl":"biology","clao":"biology","clo":"biology","clyh":"biology","cmo":"medical","cob":"upper","colao":"biology","cro":"information & metadata","cros":"materials & engineering","cteno":"biology","cto":"medical","cvdo":"medical","datacite":"information & metadata","dcterms":"information & metadata","ddanat":"biology","ddpheno":"biology","dideo":"chemistry","disdriv":"medical","doid":"medical","dpo":"biology","dqv":"information & metadata","dron":"medical","duo":"information & metadata","ecao":"biology","eco":"information & metadata","ecocore":"environment & agriculture","ecto":"environment & agriculture","emapa":"biology","emmo":"materials & engineering","emro":"medical","envo":"environment & agriculture","epio":"medical","exmo":"medical","exo":"medical","fao":"biology","fbbi":"information & metadata","fbbt":"biology","fbcv":"biology","fbdv":"biology","fideo":"biology","flopo":"biology","fobi":"biology","foodon":"biology","fovt":"biology","fypo":"biology","gallont":"biology","gaz":"environment & agriculture","gecko":"biology","genepio":"medical","geno":"biology","geo":"environment & agriculture","gno":"chemistry","go":"biology","gsso":"biology","hancestro":"biology","hao":"biology","hom":"biology","hp":"biology","hsapdv":"biology","hso":"medical","htn":"medical","iao":"information & metadata","iceo":"biology","ico":"information & metadata","ido":"medical","ino":"biology","iof":"materials & engineering","iof-annotation":"materials & engineering","iof-core":"materials & engineering","kisao":"materials & engineering","labo":"information & metadata","lepao":"biology","ma":"information & metadata","ma-ont":"information & metadata","maxo":"medical","mco":"information & metadata","mcro":"information & metadata","mf":"medical","mfoem":"medical","mfomd":"medical","mi":"information & metadata","miapa":"information & metadata","mmo":"medical","mmusdv":"biology","mod":"chemistry","mondo":"medical","mop":"chemistry","mp":"biology","mpath":"medical","mpio":"medical","mro":"chemistry","ms":"information & metadata","mseo":"materials & engineering","nbo":"biology","ncbitaxon":"biology","ncit":"medical","ncro":"information & metadata","ngbo":"information & metadata","nomen":"information & metadata","oae":"medical","oarcs":"biology","oba":"biology","obcs":"information & metadata","obi":"information & metadata","obib":"information & metadata","obo":"upper","occo":"information & metadata","ogg":"biology","ogms":"medical","ohd":"medical","ohmi":"biology","ohpi":"biology","omit":"chemistry","omo":"information & metadata","omp":"biology","omrse":"medical","one":"biology","ons":"biology","ontoavida":"materials & engineering","ontoneo":"medical","oostt":"medical","opl":"biology","opmi":"information & metadata","ornaseq":"information & metadata","ovae":"medical","owl":"upper","pain":"medical","pato":"biology","pbpko":"chemistry","pcl":"biology","pco":"environment & agriculture","pdro":"information & metadata","peco":"information & metadata","phipo":"biology","plana":"biology","planp":"biology","pmd":"materials & engineering","pmdco":"materials & engineering","po":"biology","poro":"biology","ppo":"biology","pr":"chemistry","prefer":"information & metadata","proco":"chemistry","psdo":"information & metadata","pso":"environment & agriculture","pw":"biology","quantitykind":"units & quantities","qudt":"units & quantities","rbo":"environment & agriculture","rdf":"information & metadata","rdfs":"information & metadata","ro":"upper","rs":"biology","rxno":"chemistry","sbo":"chemistry","scdo":"medical","sepio":"information & metadata","skos":"information & metadata","slso":"information & metadata","so":"chemistry","spd":"biology","stato":"information & metadata","swo":"information & metadata","symp":"medical","t4fs":"information & metadata","taxrank":"biology","to":"biology","trans":"medical","tto":"biology","txpo":"chemistry","uberon":"biology","unit":"units & quantities","uo":"units & quantities","upheno":"biology","vbo":"biology","vo":"medical","vt":"biology","vto":"biology","wbbt":"biology","wbls":"biology","wbphenotype":"biology","xao":"biology","xco":"medical","xlmod":"chemistry","xpo":"biology","zeco":"environment & agriculture","zfa":"biology","zfs":"biology","zp":"biology"};
+  var ONTO_DOMAIN={"ado":"medical","afpo":"biology","agro":"environment & agriculture","aism":"biology","amphx":"biology","apo":"biology","apollo_sv":"medical","aro":"biology","bco":"biology","bfo":"upper","bibo":"information & metadata","bmont":"medical","bspo":"biology","bto":"biology","cco":"upper","cdao":"biology","cdno":"biology","chebi":"chemistry","cheminf":"chemistry","chiro":"chemistry","chmo":"medical","cido":"medical","cio":"information & metadata","cl":"biology","clao":"biology","clo":"biology","clyh":"biology","cmo":"medical","cob":"upper","colao":"biology","cro":"information & metadata","cros":"materials & engineering","cteno":"biology","cto":"medical","cvdo":"medical","datacite":"information & metadata","dcterms":"information & metadata","ddanat":"biology","ddpheno":"biology","dideo":"chemistry","disdriv":"medical","doid":"medical","dpo":"biology","dqv":"information & metadata","dron":"medical","duo":"information & metadata","ecao":"biology","eco":"information & metadata","ecocore":"environment & agriculture","ecto":"environment & agriculture","emapa":"biology","emro":"medical","envo":"environment & agriculture","epio":"medical","exmo":"medical","exo":"medical","fao":"biology","fbbi":"information & metadata","fbbt":"biology","fbcv":"biology","fbdv":"biology","fideo":"biology","flopo":"biology","fobi":"biology","foodon":"biology","fovt":"biology","fypo":"biology","gallont":"biology","gaz":"environment & agriculture","gecko":"biology","genepio":"medical","geno":"biology","geo":"environment & agriculture","gno":"chemistry","go":"biology","gsso":"biology","hancestro":"biology","hao":"biology","hom":"biology","hp":"biology","hsapdv":"biology","hso":"medical","htn":"medical","iao":"information & metadata","iceo":"biology","ico":"information & metadata","ido":"medical","ino":"biology","iof":"materials & engineering","iof-annotation":"materials & engineering","iof-core":"materials & engineering","kisao":"materials & engineering","labo":"information & metadata","lepao":"biology","ma":"information & metadata","ma-ont":"information & metadata","maxo":"medical","mco":"information & metadata","mcro":"information & metadata","mf":"medical","mfoem":"medical","mfomd":"medical","mi":"information & metadata","miapa":"information & metadata","mmo":"medical","mmusdv":"biology","mod":"chemistry","mondo":"medical","mop":"chemistry","mp":"biology","mpath":"medical","mpio":"medical","mro":"chemistry","ms":"information & metadata","mseo":"materials & engineering","nbo":"biology","ncbitaxon":"biology","ncit":"medical","ncro":"information & metadata","ngbo":"information & metadata","nomen":"information & metadata","oae":"medical","oarcs":"biology","oba":"biology","obcs":"information & metadata","obi":"information & metadata","obib":"information & metadata","obo":"upper","occo":"information & metadata","ogg":"biology","ogms":"medical","ohd":"medical","ohmi":"biology","ohpi":"biology","omit":"chemistry","omo":"information & metadata","omp":"biology","omrse":"medical","one":"biology","ons":"biology","ontoavida":"materials & engineering","ontoneo":"medical","oostt":"medical","opl":"biology","opmi":"information & metadata","ornaseq":"information & metadata","ovae":"medical","owl":"upper","pain":"medical","pato":"biology","pbpko":"chemistry","pcl":"biology","pco":"environment & agriculture","pdro":"information & metadata","peco":"information & metadata","phipo":"biology","plana":"biology","planp":"biology","pmd":"materials & engineering","pmdco":"materials & engineering","po":"biology","poro":"biology","ppo":"biology","pr":"chemistry","prefer":"information & metadata","proco":"chemistry","psdo":"information & metadata","pso":"environment & agriculture","pw":"biology","quantitykind":"units & quantities","qudt":"units & quantities","rbo":"environment & agriculture","rdf":"information & metadata","rdfs":"information & metadata","ro":"upper","rs":"biology","rxno":"chemistry","sbo":"chemistry","scdo":"medical","sepio":"information & metadata","skos":"information & metadata","slso":"information & metadata","so":"chemistry","spd":"biology","stato":"information & metadata","swo":"information & metadata","symp":"medical","t4fs":"information & metadata","taxrank":"biology","to":"biology","trans":"medical","tto":"biology","txpo":"chemistry","uberon":"biology","unit":"units & quantities","uo":"units & quantities","upheno":"biology","vbo":"biology","vo":"medical","vt":"biology","vto":"biology","wbbt":"biology","wbls":"biology","wbphenotype":"biology","xao":"biology","xco":"medical","xlmod":"chemistry","xpo":"biology","zeco":"environment & agriculture","zfa":"biology","zfs":"biology","zp":"biology"};
   // Maps a domain to its display order and color.
   var _DOM_ORDER=["upper","materials & engineering","units & quantities","chemistry",
     "biology","medical","information & metadata","environment & agriculture","other"];
@@ -4306,6 +4312,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   (function(){var ol=document.getElementById("ontolist");if(ol&&!ol._glossWired){ol._glossWired=true;
     ol.addEventListener("click",function(ev){var t=ev.target.closest&&ev.target.closest(".onto[data-gloss]");if(t)openGlossary(t.getAttribute("data-gloss"),t.getAttribute("data-gname")||t.getAttribute("data-gloss"),t.getAttribute("data-gdesc")||"",t.getAttribute("data-giri")||"");});}
     var vob=document.getElementById("viewOntosBtn");if(vob)vob.onclick=openOntoViewer;})();
+  document.getElementById("updateRefBtn").onclick=function(){runRefcache();};
 
   // Analyze a data asset to draft terms (backend /api/analyze-asset).
   (function(){

@@ -554,6 +554,35 @@ def _load_graph(f: Path, nm: str) -> Graph:
     )
 
 
+def _english_literals(g, subj, pred):
+    """Yield the text of each English or untagged literal of a predicate.
+
+    Non-English text, such as German or French, must not reach the
+    reference cache. Untagged text is kept because many files omit
+    language tags. Non-literal objects are skipped.
+    """
+    for o in g.objects(subj, pred):
+        if not isinstance(o, Literal):
+            continue
+        lang = (o.language or "").lower()
+        if lang and lang.split("-")[0] != "en":
+            continue
+        yield str(o)
+
+
+def _english_value(g, subj, preds) -> "str | None":
+    """Return the first English or untagged value of the predicates.
+
+    Predicates are checked in order, so an earlier one wins. Empty
+    text is skipped, as before. Returns None when nothing matches.
+    """
+    for pred in preds:
+        for text in _english_literals(g, subj, pred):
+            if text:
+                return text
+    return None
+
+
 def _parse_file(
     f: Path, name: str = None, declared_prefix: str = None
 ) -> list:
@@ -570,21 +599,29 @@ def _parse_file(
     )
     title = desc = None
     if onto is not None:
-        t = (
-            g.value(onto, RDFS.label)
-            or g.value(onto, URIRef(DCT + "title"))
-            or g.value(onto, URIRef(_DC + "title"))
-            or g.value(onto, SKOS.prefLabel)
+        t = _english_value(
+            g,
+            onto,
+            [
+                RDFS.label,
+                URIRef(DCT + "title"),
+                URIRef(_DC + "title"),
+                SKOS.prefLabel,
+            ],
         )
-        d = (
-            g.value(onto, URIRef(DCT + "description"))
-            or g.value(onto, URIRef(DCT + "abstract"))
-            or g.value(onto, URIRef(_DC + "description"))
-            or g.value(onto, RDFS.comment)
-            or g.value(onto, SKOS.definition)
+        d = _english_value(
+            g,
+            onto,
+            [
+                URIRef(DCT + "description"),
+                URIRef(DCT + "abstract"),
+                URIRef(_DC + "description"),
+                RDFS.comment,
+                SKOS.definition,
+            ],
         )
-        title = str(t) if t else None
-        desc = str(d) if d else None
+        title = t
+        desc = d
 
     typed_classes = {
         s
@@ -660,19 +697,17 @@ def _parse_file(
             return
         nsmap.setdefault(pfx, ns)
         rec = {"c": _local(u), "l": "", "pfx": pfx}
-        lab = g.value(uri, RDFS.label)
-        rec["l"] = str(lab) if lab else _local(u)
-        defn = (
-            g.value(uri, SKOS.definition)
-            or g.value(uri, IAO_DEF)
-            or g.value(uri, RDFS.comment)
+        lab = _english_value(g, uri, [RDFS.label])
+        rec["l"] = lab if lab else _local(u)
+        defn = _english_value(
+            g, uri, [SKOS.definition, IAO_DEF, RDFS.comment]
         )
         if defn:
-            rec["d"] = str(defn)
+            rec["d"] = defn
         alts = []
         for sp in SYN_PREDS:
-            for v in g.objects(uri, sp):
-                sv = str(v).strip()
+            for v in _english_literals(g, uri, sp):
+                sv = v.strip()
                 if sv and sv.lower() != rec["l"].lower() and sv not in alts:
                     alts.append(sv)
         if alts:

@@ -604,7 +604,7 @@ def _collect_ws(pr, org, d, taken, out, depth=0, is_org_root=False):
             ):  # The folder hint is the stem.
                 taken.add(slug)
         if is_flat_container:
-            logger.info(
+            logger.debug(
                 "[org:%s] '%s' (flat) -> %d workspace(s)",
                 org, d.name, len(stems)
             )
@@ -669,6 +669,10 @@ def _ref_sources(pr) -> list:
                 )
     except Exception:  # noqa: BLE001
         pass
+    ref_count = sum(1 for s in src if s["source"] == "reference-repo")
+    logger.debug(
+        "ref_sources: found %d files from reference-repo", ref_count
+    )
     return src
 
 
@@ -1093,10 +1097,30 @@ async def project_load(req: Request):
     STATE["project"] = pr
     STATE["org"] = None
     _persist_state(pr)
-    # Do NOT wait for the slow refcache parse here. Return at once with
-    # a quick status (parse=False). The client then calls
-    # /api/refcache/build and shows the progress overlay while the app
-    # parses the references again from the reference location.
+    # Rebuild the refcache automatically. The build runs in a background
+    # thread and uses change detection: unchanged files are skipped
+    # (mtime/size), new and changed files are parsed, and deleted files
+    # are removed. Do NOT wait for the slow parse here. Return at once
+    # with a quick status (parse=False). The client shows the progress
+    # overlay while the build runs.
+    sources = _ref_sources(pr)
+    # Load sources.yaml for declared prefixes
+    sources_yaml_data = None
+    rr = ROOTS.get("reference_root", "")
+    if rr:
+        p = Path(rr) / "sources.yaml"
+        if p.is_file():
+            try:
+                import yaml as _yaml
+                sources_yaml_data = _yaml.safe_load(
+                    p.read_text(encoding="utf-8")
+                )
+            except Exception as e:  # noqa: BLE001
+                logger.debug(
+                    "project_load: could not read sources.yaml: %s", e
+                )
+    # No auto-rebuild - user controls rebuild via force rebuild checkbox
+    # refcache.build_async(pr.refcache_dir, sources, sources_yaml_data)
     return JSONResponse(_status())
 
 

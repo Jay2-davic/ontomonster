@@ -52,7 +52,6 @@ STD_PREFIXES: dict[str, str] = {
     "cco": "https://www.commoncoreontologies.org/",
     "iof": "https://spec.industrialontologies.org/ontology/core/Core/",
     "pmd": "https://w3id.org/pmd/co/",
-    "emmo": "https://w3id.org/emmo#",
     # The OBO base namespace.
     "obo": _OBO,
 }
