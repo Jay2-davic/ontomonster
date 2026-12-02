@@ -26,3 +26,4 @@ src/ontomonster/data/ontologies/*
 .DS_Store
 .code-review-graph/
 graphify-out/
+.mcp.json
