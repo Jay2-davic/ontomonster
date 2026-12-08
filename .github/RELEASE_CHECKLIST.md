@@ -19,6 +19,7 @@ When ready to release a new version:
    - `pyproject.toml` (version field)
    - `README.md` (Current version section)
    - `CHANGELOG.md` (add new version entry)
+   - See [DISTRIBUTION.md](../DISTRIBUTION.md) for version locations
 
 2. **Create and push a git tag**:
    ```bash
@@ -113,7 +114,7 @@ After releasing:
 ---
 
 **Current Status:**
-- Version: 1.0.0
+- Version: 1.1.0
 - Release Date: 2024
 - DOE CODE: Pending
 - JOSS: Not submitted

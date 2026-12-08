@@ -1,0 +1,20 @@
+# Include package metadata and documentation
+include LICENSE
+include NOTICE
+include README.md
+include CHANGELOG.md
+include CONTRIBUTING.md
+include CODE_OF_CONDUCT.md
+include CREDITS.md
+include .env.example
+
+# Include static files
+recursive-include src/ontomonster/static *
+
+# Exclude development and test files
+exclude .gitignore
+exclude CLAUDE.md
+recursive-exclude tests *
+recursive-exclude dev *
+recursive-exclude .claude *
+recursive-exclude graphify-out *

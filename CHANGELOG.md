@@ -4,6 +4,44 @@ All notable changes to OntoMonster are in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-08
+
+Major architecture refactor: improved code organization, bug fixes, and
+performance enhancements.
+
+### Added
+
+- 20-module architecture with focused responsibilities:
+  - `ontology_upload/` (parsing, metadata, reference cache)
+  - `document_upload/` (file reading, draft analysis)
+  - `project/` (model, I/O, parquet storage, workspaces, LinkML)
+  - `export/` (consolidation, unit export, assembly)
+  - `api/` (route modules with clean boundaries)
+  - `util/` (prefixes, text processing)
+- Pyoxigraph parser as default (16x faster than rdflib) with automatic
+  fallback.
+- Proper test structure mirroring `src/` for unit and integration tests.
+- Development tools in `dev/` (`benchmark_parsers`, `verify_pyoxigraph`).
+
+### Changed
+
+- `app.py` reduced from 2181 to 159 lines (93% reduction).
+- 42 routes organized into 4 router modules (`export`, `import_export`,
+  `project_workspace`, `refcache_term`).
+- PEP 8 compliant import order throughout the codebase.
+- Removed bundled ontologies. All references are external.
+
+### Removed
+
+- Roughly 2000 lines of duplicate code that shadowed the organized modules.
+
+### Fixed
+
+- **Critical:** Unified state objects. Routes and helpers now read and write
+  the same `STATE` and `ROOTS`. Separate objects caused data loss.
+- Domain and range filter runs only when the target node exists. This fixes
+  autocomplete that showed only "influenced" for PROV-O.
+
 ## [1.0.0] - 2026-11-30
 
 First public release. OntoMonster is a local tool that helps you build

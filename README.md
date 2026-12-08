@@ -156,7 +156,7 @@ All contributions must be made under the BSD-3-Clause license. See [CONTRIBUTING
 
 This project uses [Semantic Versioning](https://semver.org/). For available versions, see the [releases page](https://github.com/Jay2-davic/ontomonster/releases).
 
-**Current version: 1.0.0**
+**Current version: 1.1.0**
 
 ## Authors
 

@@ -22,7 +22,7 @@ back to Turtle. It mirrors the importer in the client
 
 from __future__ import annotations
 import re
-from .std_prefixes import STD_PREFIXES, obo_binding_map
+from ontomonster.util.prefixes import STD_PREFIXES, obo_binding_map
 from collections import Counter
 from pathlib import Path as _Path
 from rdflib import Graph, RDF, RDFS, OWL, URIRef, BNode, Literal
@@ -93,8 +93,8 @@ def import_project_from_text(text: str, hint: str | None = None) -> dict:
         types = set(g.objects(s, RDF.type))
         if OWL.Ontology in types:
             return False
-        # owl:NamedIndividual takes priority - even if the entity also has
-        # property types (owl:ObjectProperty) which are normally metadata
+        # owl:NamedIndividual wins over property types such as
+        # owl:ObjectProperty, which are normally metadata.
         if OWL.NamedIndividual in types:
             return True
         if OWL.Class in types or RDFS.Class in types:
@@ -257,9 +257,9 @@ def import_project_from_text(text: str, hint: str | None = None) -> dict:
     return out
 
 
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 # Serialize a project back to Turtle (CEMENTO and rdflib style).
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 _KNOWN = dict(STD_PREFIXES)
 
 
@@ -586,9 +586,9 @@ if __name__ == "__main__":
     )
 
 
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 # Loading of a project folder (universal/, ontologies/ and ttl/).
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 PROJECT_SUBDIRS = {"universal": "universal", "ontologies": "mid-level"}
 _TERM_EXTS = {".ttl", ".owl", ".rdf", ".n3", ".nt"}
 
@@ -604,7 +604,7 @@ def load_project(location) -> dict:
 
     The function logs the progress. The uvicorn console shows it.
     """
-    from .ontology_loader import load_ontologies
+    from ontomonster.ontology_upload.onto_parse import load_ontologies
 
     loc = _Path(location).expanduser()
     logger.info("[load_project] folder: %s", loc)

@@ -45,14 +45,16 @@ except Exception as _e:  # noqa: BLE001  pragma: no cover
     _LINKML = False
     _LINKML_ERR = str(_e)
 
-from .std_prefixes import (  # noqa: E402
+from ontomonster.util.prefixes import (  # noqa: E402
     STD_PREFIXES,
     canon_curie,
     dedouble,
     obo_curie,
     obo_binding_map,
 )
-from .ontology_loader import load_ontologies  # noqa: E402
+from ontomonster.ontology_upload.onto_parse import (  # noqa: E402
+    load_ontologies,
+)
 
 # Suppress rdflib's verbose literal validation errors - we handle them
 # with clearer warnings in _safe_literal.
@@ -951,12 +953,12 @@ if __name__ == "__main__":
     )
 
 
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 # Versioned export for each workspace: yaml, shacl and ttl, validated by
 # LinkML. The code writes a new version only if the content changed
 # since the last version. The code always overwrites current/. A
 # repeated save is then idempotent.
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 
 
 def _content_hash(project: dict) -> str:

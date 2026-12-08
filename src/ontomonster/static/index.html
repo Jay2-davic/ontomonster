@@ -588,6 +588,14 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
 .onto-err .tag{background:var(--bad-bg,#f4e5e5);color:var(--bad,#b23a3a)}
 .glossdesc{padding:9px 14px;font-size:12px;line-height:1.5;color:var(--ink);border-bottom:1px solid var(--line);max-height:120px;overflow:auto;white-space:pre-wrap}
 .ontohdr{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:4px 2px 7px}
+  .gfpopup-overlay{position:fixed;inset:0;z-index:1000;background:rgba(28,34,48,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+  .gfpopup-panel{background:var(--panel);color:var(--ink);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.25);width:min(420px,100%);max-height:80vh;display:flex;flex-direction:column;gap:10px;padding:14px 16px;font-size:13px}
+  .gfpopup-head{display:flex;align-items:center;justify-content:space-between;font-weight:650;font-size:15px}
+  .gfpopup-x{border:none;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--muted);padding:0 4px}
+  .gfpopup-tools{display:flex;gap:8px}
+  .gfpopup-list{overflow:auto;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:8px;padding:8px;min-height:60px}
+  .gfpopup-list label,.gfpopup-ung{display:flex;align-items:center;gap:6px}
+  .gfpopup-empty{color:var(--muted)}
 </style><script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 </head>
 <body>
@@ -671,9 +679,10 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
 
     <div class="card mapfull">
       <div class="maphead"><h3>Map</h3>
-        <div class="maptabs"><button class="mtab on" data-mode="focus">Single</button><button class="mtab" data-mode="bloom">Full</button><select id="bloomPalette" class="vtsel" title="node colour scheme (by subclass)" style="margin-left:8px;font-size:11px;padding:2px 6px"><option value="default">default colours</option><option value="viridis">viridis</option><option value="magma">magma</option><option value="plasma">plasma</option><option value="turbo">turbo</option><option value="spectral">spectral</option><option value="okabe">okabe-ito</option></select><select id="bloomGroup" class="vtsel" title="show only one group" style="margin-left:6px;font-size:11px;padding:2px 6px;display:none"></select><select id="bloomEdges" class="vtsel" title="which edges to show" style="margin-left:6px;font-size:11px;padding:2px 6px;display:none"><option value="all">all edges</option><option value="main">main edges (subclass)</option></select><span class="slgrp"><span class="slbl">size</span><input id="mapSize" type="range" min="0.6" max="2.2" step="0.1" value="1" title="node size" style="width:64px;vertical-align:middle"></span><span class="slgrp"><span class="slbl">spacing</span><input id="mapSpacing" type="range" min="0.6" max="2.8" step="0.1" value="1" title="spacing" style="width:64px;vertical-align:middle"></span><span class="slgrp"><span class="slbl">edge len</span><input id="mapEdge" type="range" min="0.5" max="3" step="0.1" value="1" title="edge length" style="width:64px;vertical-align:middle"></span><span class="slgrp" id="edgeWtGrp"><span class="slbl">edge wt</span><input id="bloomEdgeW" type="range" min="0.4" max="4" step="0.1" value="1" title="Full view edge thickness &amp; darkness" style="width:64px;vertical-align:middle"></span><button class="vcbtn" id="mapSvg" title="Download the current map as an SVG (vector — for figures/papers)" style="margin-left:8px">&#11015; SVG</button></div>
+        <div class="maptabs"><button class="mtab on" data-mode="focus">Single</button><button class="mtab" data-mode="bloom">Full</button><select id="bloomPalette" class="vtsel" title="node colour scheme (by subclass)" style="margin-left:8px;font-size:11px;padding:2px 6px"><option value="default">default colours</option><option value="viridis">viridis</option><option value="magma">magma</option><option value="plasma">plasma</option><option value="turbo">turbo</option><option value="spectral">spectral</option><option value="okabe">okabe-ito</option></select><select id="bloomEdges" class="vtsel" title="which edges to show" style="margin-left:6px;font-size:11px;padding:2px 6px;display:none"><option value="all">all edges</option><option value="main">main edges (subclass)</option></select><span class="slgrp"><span class="slbl">size</span><input id="mapSize" type="range" min="0.6" max="2.2" step="0.1" value="1" title="node size" style="width:64px;vertical-align:middle"></span><span class="slgrp"><span class="slbl">spacing</span><input id="mapSpacing" type="range" min="0.6" max="2.8" step="0.1" value="1" title="spacing" style="width:64px;vertical-align:middle"></span><span class="slgrp"><span class="slbl">edge len</span><input id="mapEdge" type="range" min="0.5" max="3" step="0.1" value="1" title="edge length" style="width:64px;vertical-align:middle"></span><span class="slgrp" id="edgeWtGrp"><span class="slbl">edge wt</span><input id="bloomEdgeW" type="range" min="0.4" max="4" step="0.1" value="1" title="Full view edge thickness &amp; darkness" style="width:64px;vertical-align:middle"></span><button class="vcbtn" id="mapSvg" title="Download the current map as an SVG (vector — for figures/papers)" style="margin-left:8px">&#11015; SVG</button></div>
         <button class="vcbtn" id="mapMax" title="Maximize / restore the map">&#10530; Maximize</button>
         <button class="vcbtn" id="mapReset" title="Reset the map: clear zoom, focus and lineage filters, and re-fit">&#8635; Reset</button>
+        <button class="vcbtn" id="bloomGroup" title="Choose which groups to show" style="display:none">Filter Groups</button>
         <div class="fvtabs" id="fvtabs"><span class="fvseg" id="fcModeSeg"><button class="fvtog active" id="fcModeHier" data-mode="hier" title="Show the subclass hierarchy: 2 levels up and down">Hierarchy</button><button class="fvtog" id="fcModeAttr" data-mode="attrs" title="Show this term with its attributes and relations (parent → children)">Star</button></span><button class="fvtog" id="fcToBFO" title="Climb the full subclass lineage up to BFO (needs CCO/BFO loaded as reference ontologies)">↥ to BFO</button><button class="fvzbtn" id="fcZoomReset" title="reset zoom">↺</button><span class="fvseg" id="findSeg" style="margin-left:10px"><button class="fvtog active" id="smNode" data-sm="node" title="Find a term and focus its graph">Node</button><button class="fvtog" id="smEdge" data-sm="edge" title="Find a predicate and show every node–edge–node using it">Edge</button></span><input id="mapFind" class="mapfindin" list="mapFindList" placeholder="find a term…" autocomplete="off"><datalist id="mapFindList"></datalist></div>
         <div class="vowllegend" id="vowllegend" style="display:none"><span><i style="background:var(--p-mine-bg);border:1.5px solid var(--p-mine)"></i>your term</span><span><i style="background:var(--p-cco-bg);border:1.5px solid var(--p-cco-stroke)"></i>CCO class</span><span><i class="lit" style="background:var(--p-lit-bg);border:1.5px solid var(--p-lit-stroke)"></i>literal</span></div>
         <span class="mapcap" id="mapcap" style="margin-left:auto">Live preview &middot; hover &middot; click a term to load it</span>
@@ -729,10 +738,10 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   // ==========================================================================
   const ONTOS={};let REFFILES={};let REFERR=[]; const PREFIX_IRI={};
   let _IRI_INDEX=null;
-  function addOnto(prefix,iri,classes,props){const o={iri:iri,classes:{},clsIdx:{},codeIdx:{},props:(props||[]).slice(),propByCode:{},propIdx:{}};
+  function addOnto(prefix,iri,classes,props){const o=ONTOS[prefix]||{iri:iri,classes:{},clsIdx:{},codeIdx:{},props:[],propByCode:{},propIdx:{}};
     function altArr(a){return Array.isArray(a)?a:(a?String(a).split("|"):[]);}
-    (classes||[]).forEach(c=>{o.classes[c.c]=c;o.codeIdx[(c.c||"").toLowerCase()]=c.c;o.clsIdx[(c.l||c.c||"").toLowerCase()]=c.c;altArr(c.a).forEach(a=>{a=(a||"").trim();if(a&&!o.clsIdx[a.toLowerCase()])o.clsIdx[a.toLowerCase()]=c.c;});});
-    (props||[]).forEach(p=>{o.propByCode[p.c]=p;o.propIdx[(p.l||p.c||"").toLowerCase()]=p.c;});ONTOS[prefix]=o;_IRI_INDEX=null;if(typeof _invalidateSub==="function")_invalidateSub();}
+    (classes||[]).forEach(c=>{if(o.classes[c.c])return;o.classes[c.c]=c;o.codeIdx[(c.c||"").toLowerCase()]=c.c;o.clsIdx[(c.l||c.c||"").toLowerCase()]=c.c;altArr(c.a).forEach(a=>{a=(a||"").trim();if(a&&!o.clsIdx[a.toLowerCase()])o.clsIdx[a.toLowerCase()]=c.c;});});
+    (props||[]).forEach(p=>{if(o.propByCode[p.c])return;o.props.push(p);o.propByCode[p.c]=p;o.propIdx[(p.l||p.c||"").toLowerCase()]=p.c;});if(prefix==='prov'){console.log('[addOnto] PROV:',{prefix,propsIn:(props||[]).length,propsAfter:o.props.length});}ONTOS[prefix]=o;if(prefix==='prov'||o.prefix==='prov'){console.log('[Final] ONTOS.prov.props:',ONTOS.prov?.props?.length);}_IRI_INDEX=null;if(typeof _invalidateSub==="function")_invalidateSub();}
   function _buildIRIIndex(){if(_IRI_INDEX)return _IRI_INDEX;const idx={};for(const pfx in ONTOS){const o=ONTOS[pfx];for(const code in o.classes){const c=o.classes[code];if(c.u)idx[c.u]={pfx:pfx,code:code,kind:"class"};}for(const p of o.props){if(p.u)idx[p.u]={pfx:p.pfx||pfx,code:p.c,kind:"prop"};}}return _IRI_INDEX=idx;}
   function _resolveByIRI(iri){const idx=_buildIRIIndex();return idx[iri]||null;}
 
@@ -1278,7 +1287,8 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
   // Autocomplete: the pickers for relations and values.
   // ==========================================================================
   function acOpen(inp,kind){acEnsure();const c=find(kind==="rel"?inp.dataset.rel:inp.dataset.val);if(!c){acClose();return;}const psel=treeEl.querySelector("["+(kind==="rel"?"data-relpfx":"data-pfx")+'="'+c.id+'"]');const prefix=psel?psel.value:"";if(kind==="val"&&(inp.value||"").trim()[0]==='"'){acClose();return;}acTarget=inp;acKind=kind;acPrefix=prefix;acAll=acCandidates(kind,prefix);
-    if(kind==="rel"){const subj=current();const objVal=(c&&c.val&&!isLit(c.val))?c.val:"";
+    const objVal=(c&&c.val&&!isLit(c.val))?c.val:"";
+    if(kind==="rel"&&objVal){const subj=current();
       const filtered=acAll.filter(it=>{const px=(it.pfx!==undefined?it.pfx:prefix);const pc=px?(px+":"+it.code):it.code;
         return predDomainOk(subj,pc)&&predRangeOk(pc,objVal);});
       if(filtered.length)acAll=filtered;}   // Apply the filter only if some items remain. The list is then never empty.
@@ -1535,37 +1545,64 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
 
   // Nested groups and the visibility filter (requirement 4).
   let _gVisible=null;            // null: all groups are visible. Otherwise a Set of the visible group ids.
-  let _folderView=null;         // null: all folders. A group id: only that folder (and its subfolders). "__ung__": only ungrouped terms.
+  let _folderViewSet=null;      // null: all groups selected. Otherwise a Set of the selected group ids.
+  let _showUngrouped=true;      // true: terms without a group are shown.
   let _statusFilter=null;       // null: all. "ok", "warn" or "bad": only terms with that completion status.
   function childGroups(pid){return curGroups().filter(g=>(g.parentId||null)===(pid||null));}
   function descendantGroupIds(gid){const out=new Set();const st=[gid];while(st.length){const c=st.pop();childGroups(c).forEach(g=>{out.add(g.id);st.push(g.id);});}return out;}
   function wouldCycle(gid,newParent){if(!newParent)return false;if(gid===newParent)return true;return descendantGroupIds(gid).has(newParent);}
   function groupVisible(gid){if(_gVisible===null)return true;return _gVisible.has(gid);}
-  function _applyFolderView(){var gs=curGroups();
-    if(_folderView===null){_gVisible=null;}
-    else if(_folderView==="__ung__"){_gVisible=new Set();}
-    else{var ids=new Set([_folderView]);descendantGroupIds(_folderView).forEach(function(id){ids.add(id);});_gVisible=ids;}}
-  function renderGroupFilter(){const bar=document.getElementById("gfilter");if(!bar)return;const gs=curGroups();
-    if(!gs.length){bar.hidden=true;bar.innerHTML="";return;}
-    if(_folderView!=null&&_folderView!=="__ung__"&&!gs.some(function(g){return g.id===_folderView;}))_folderView=null;
+  // A selected group shows its descendants too. Each selected id is
+  // expanded on its own so a child stays visible when it is selected.
+  function _applyFolderView(){
+    if(_folderViewSet===null){_gVisible=null;return;}
+    var ids=new Set();
+    _folderViewSet.forEach(function(id){ids.add(id);descendantGroupIds(id).forEach(function(d){ids.add(d);});});
+    _gVisible=ids;}
+  // Sidebar text only. The group checkboxes live in the Filter Groups popup.
+  function _groupCountText(){var gs=curGroups();var n=gs.filter(function(g){return groupVisible(g.id);}).length;return "Groups: "+n+"/"+gs.length+" visible";}
+  function renderGroupFilter(){const bar=document.getElementById("gfilter");const gs=curGroups();
+    if(!gs.length){if(bar){bar.hidden=true;bar.innerHTML="";}_refreshGroupPopup();return;}
+    // Drop ids of deleted groups so a stale id cannot hide later groups.
+    if(_folderViewSet){var valid=new Set(gs.map(function(g){return g.id;}));_folderViewSet.forEach(function(id){if(!valid.has(id))_folderViewSet.delete(id);});}
     _applyFolderView();
-    bar.hidden=false;
-    var opts='<option value="">All folders</option>';
-    gs.forEach(function(g){var pad=" ".repeat(groupDepth(g.id)*2);opts+='<option value="'+g.id+'"'+(_folderView===g.id?" selected":"")+'>'+esc(pad+g.name)+'</option>';});
-    opts+='<option value="__ung__"'+(_folderView==="__ung__"?" selected":"")+'>Ungrouped only</option>';
-    bar.innerHTML='<span class="gflabel">Folder</span><select id="gfsel" class="gfsel">'+opts+'</select>';
-    var sel=bar.querySelector("#gfsel");
-    sel.onchange=function(){setFolderView(sel.value===""?null:sel.value);};}
-  // One filter state serves the Folder dropdown of the left panel and the group dropdown of Bloom.
-  function setFolderView(v){_folderView=(v==null||v===""?null:v);_applyFolderView();renderGroupFilter();renderList();syncBloomGroupSel();renderMap();}
-  function syncBloomGroupSel(){var sel=document.getElementById("bloomGroup");if(!sel)return;var gs=curGroups();
-    if(!gs.length){sel.style.display="none";sel.innerHTML="";return;}
-    var opts='<option value="">all groups</option>';
-    gs.forEach(function(g){opts+='<option value="'+g.id+'">'+esc(g.name)+'</option>';});
-    opts+='<option value="__ung__">ungrouped only</option>';
-    sel.innerHTML=opts;sel.value=(_folderView==null?"":_folderView);
-    sel.style.display=(mapMode==="bloom")?"":"none";
-    sel.onchange=function(){setFolderView(sel.value===""?null:sel.value);};}
+    if(bar){bar.hidden=false;bar.innerHTML='<span class="gflabel">Folder</span><span>'+esc(_groupCountText())+'</span>';}
+    _refreshGroupPopup();}
+  function toggleGroupVisibility(gid){
+    if(_folderViewSet===null)_folderViewSet=new Set(curGroups().map(function(g){return g.id;}));
+    if(_folderViewSet.has(gid))_folderViewSet.delete(gid);else _folderViewSet.add(gid);
+    _applyFolderView();renderGroupFilter();renderList();syncBloomGroupSel();renderMap();}
+  function setAllGroupVisibility(on){_folderViewSet=(on===true?null:new Set());_applyFolderView();renderGroupFilter();renderList();syncBloomGroupSel();renderMap();}
+  function setUngroupedVisibility(on){_showUngrouped=!!on;renderGroupFilter();renderList();renderMap();}
+  // The Filter Groups button is shown only in Full (bloom) view.
+  function syncBloomGroupSel(){var btn=document.getElementById("bloomGroup");if(!btn)return;
+    btn.style.display=(mapMode==="bloom"&&curGroups().length)?"":"none";}
+  function _renderGroupPopupList(o){
+    var list=o.querySelector(".gfpopup-list");var gs=curGroups();
+    if(!gs.length){list.innerHTML='<div class="gfpopup-empty">No groups yet.</div>';}
+    else{list.innerHTML=gs.map(function(g){var on=_folderViewSet===null||_folderViewSet.has(g.id);
+      return '<label style="padding-left:'+(groupDepth(g.id)*16)+'px"><input type="checkbox" data-gid="'+esc(g.id)+'"'+(on?" checked":"")+'> '+esc(g.name)+'</label>';}).join("");
+      list.querySelectorAll("input[data-gid]").forEach(function(cb){cb.onchange=function(){toggleGroupVisibility(cb.dataset.gid);};});}
+    o.querySelector("#gfpUng").checked=_showUngrouped;}
+  function _refreshGroupPopup(){var o=document.getElementById("gfpopup");if(o)_renderGroupPopupList(o);}
+  function _gfpClose(){var o=document.getElementById("gfpopup");if(o)o.remove();}
+  // Modal with one checkbox per group. Clicks on the overlay close it.
+  function showGroupFilterPopup(){
+    _gfpClose();
+    var o=document.createElement("div");o.id="gfpopup";o.className="gfpopup-overlay";
+    o.innerHTML='<div class="gfpopup-panel" role="dialog" aria-modal="true" aria-labelledby="gfpTitle">'
+      +'<div class="gfpopup-head"><span id="gfpTitle">Filter Groups</span><button type="button" class="gfpopup-x" id="gfpX" title="Close" aria-label="Close">&times;</button></div>'
+      +'<div class="gfpopup-tools"><button type="button" id="gfpAll">Select All</button><button type="button" id="gfpNone">Clear All</button></div>'
+      +'<div class="gfpopup-list"></div>'
+      +'<label class="gfpopup-ung"><input type="checkbox" id="gfpUng"> Ungrouped</label>'
+      +'</div>';
+    document.body.appendChild(o);
+    o.onclick=function(e){if(e.target===o)_gfpClose();};
+    o.querySelector("#gfpX").onclick=_gfpClose;
+    o.querySelector("#gfpAll").onclick=function(){setAllGroupVisibility(true);};
+    o.querySelector("#gfpNone").onclick=function(){setAllGroupVisibility(false);};
+    o.querySelector("#gfpUng").onchange=function(){setUngroupedVisibility(this.checked);};
+    _renderGroupPopupList(o);}
   function groupDepth(gid){let d=0,g=curGroups().find(x=>x.id===gid);while(g&&g.parentId){d++;g=curGroups().find(x=>x.id===g.parentId);}return d;}
   const _GRP_PAL=["--cb0","--cb1","--cb2","--cb3","--cb4","--cb5","--cb6","--cb7"];
   function groupColor(gid){const gs=curGroups();const i=Math.max(0,gs.findIndex(g=>g.id===gid));const v=getComputedStyle(document.documentElement).getPropertyValue(_GRP_PAL[i%8]).trim();return v||"#888";}
@@ -1651,7 +1688,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       const wrap=document.createElement("div");wrap.className="gitems";const inGrp=terms.filter(t=>t.groupId===g.id).sort(_byLabel);
       inGrp.forEach(t=>{placed.add(t.id);if(match(t)&&!rendered.has(t.id)){rendered.add(t.id);wrap.appendChild(termBtn(t));}});dropify(wrap,g.id);kidsWrap.appendChild(wrap);}
     childGroups(null).forEach(g=>renderGroupNode(g,listEl));
-    const _showUng=(_folderView===null||_folderView==="__ung__");
+    const _showUng=_showUngrouped;
     if(_showUng){
     const uhead=document.createElement("div");uhead.className="ungrphdr";uhead.textContent="Ungrouped";listEl.appendChild(uhead);
     const ung=document.createElement("div");ung.className="gitems ungrp ungrpzone";
@@ -2384,15 +2421,17 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     if(_wi)_wi.onchange=e=>{const files=[...e.target.files].filter(f=>/\.(ttl|n3|nt|owl|rdf)$/i.test(f.name));if(!files.length){toast("No ontology files (.ttl/.owl/.rdf/.n3/.nt) found");e.target.value="";return;}console.log("Import Ontology: routing to workspace via importViaBackend");files.forEach(f=>importViaBackend(f));e.target.value="";};
   treeEl.addEventListener("input",()=>{wsMarkDirty(true);if(typeof refreshExportBlock==="function")refreshExportBlock();});
   treeEl.addEventListener("change",()=>{wsMarkDirty(true);if(typeof refreshExportBlock==="function")refreshExportBlock();});
-  function mergeOnto(o,replace){if(!o||o.error||!o.prefix)return;const nsmap=o.namespaces||{};const byp={};
+  function mergeOnto(o,replace){if(!o||o.error||!o.prefix)return;if(o.prefix==='prov'){console.log('[mergeOnto] PROV input:',{prefix:o.prefix,classes:o.classes?.length,props:o.props?.length,existingONTOS:!!ONTOS[o.prefix],existingProps:ONTOS[o.prefix]?.props?.length});}const nsmap=o.namespaces||{};const byp={};
     Object.keys(nsmap).forEach(p=>{if(p&&nsmap[p]&&!PREFIX_IRI[p])PREFIX_IRI[p]=nsmap[p];});
     function buck(p){return byp[p]||(byp[p]={iri:nsmap[p]||o.iri,classes:[],props:[]});}
     (o.classes||[]).forEach(c=>buck(c.pfx||o.prefix).classes.push(c));
     (o.props||[]).forEach(p=>buck(p.pfx||o.prefix).props.push(p));
     if(o.searchable){buck(o.prefix);Object.keys(nsmap).forEach(p=>buck(p));}
     Object.keys(byp).forEach(p=>{const b=byp[p];if(replace&&ONTOS[p])delete ONTOS[p];
-      if(ONTOS[p]){b.classes.forEach(c=>{if(!ONTOS[p].classes[c.c]){ONTOS[p].classes[c.c]=c;ONTOS[p].clsIdx[(c.l||"").toLowerCase()]=c.c;}});b.props.forEach(pr=>{if(!ONTOS[p].propByCode[pr.c]){ONTOS[p].propByCode[pr.c]=pr;ONTOS[p].props.push(pr);ONTOS[p].propIdx[(pr.l||"").toLowerCase()]=pr.c;}});}
+      if(ONTOS[p]){b.classes.forEach(c=>{if(!ONTOS[p].classes[c.c]){ONTOS[p].classes[c.c]=c;ONTOS[p].clsIdx[(c.l||"").toLowerCase()]=c.c;ONTOS[p].codeIdx[(c.c||"").toLowerCase()]=c.c;}});b.props.forEach(pr=>{if(!ONTOS[p].propByCode[pr.c]){ONTOS[p].propByCode[pr.c]=pr;ONTOS[p].props.push(pr);ONTOS[p].propIdx[(pr.l||"").toLowerCase()]=pr.c;}});}
       else{addOnto(p,b.iri,b.classes,b.props);}if(o.role&&ONTOS[p])ONTOS[p].role=o.role;if(o.searchable&&ONTOS[p])ONTOS[p].searchable=true;});
+    if(o.prefix==='prov'||ONTOS.prov){console.log('[Final] ONTOS.prov.props:',ONTOS.prov?.props?.length);}
+    _IRI_INDEX=null;
     if(o.file){REFFILES[o.file]={file:o.file,title:o.title||null,prefix:o.prefix,iri:o.iri,desc:o.desc||null,prefixes:Object.keys(byp),cls:(typeof o.cls==="number"?o.cls:(o.classes||[]).length),rel:(typeof o.rel==="number"?o.rel:(o.props||[]).length),searchable:!!o.searchable,version:o.version||1,sha:o.sha||"",status:o.status||"ok"};}_invalidateSub();}
   function loadProjectData(d){if(!d||d.error){alert((d&&d.error)||"Could not read project.");return;}if(d.prefix)userPrefix=d.prefix;if(d.iri)userIri=d.iri;terms=(d.terms||[]).map(t=>({id:nid(),name:t.name,children:(t.children||[]).map(c=>({id:nid(),pred:c.pred,val:c.val||"",dtype:c.dtype||"xsd:string",dtAuto:c.dtAuto!==false}))}));terms.forEach(ensureRequired);selId=terms.length?terms[0].id:null;buildMine();if(typeof renderOntos==="function")renderOntos();if(typeof buildDatalists==="function")buildDatalists();render();}
   document.getElementById("projIn").onchange=e=>{const f=e.target.files[0];if(!f)return;if(/\.(ya?ml|owl|rdf)$/i.test(f.name)){importViaBackend(f);e.target.value="";return;}const rd=new FileReader();function asWs(proj,nm){const k=addWorkspace(nm,proj,null);activateWs(k);toast("Opened "+nm);}rd.onload=()=>{const nm=f.name.toLowerCase();if(nm.endsWith(".json")){try{const d=JSON.parse(rd.result);asWs({prefix:d.prefix,iri:d.iri,terms:d.terms||[]},f.name);}catch(err){alert("Could not read project JSON.");}}else if(/\.(ttl|n3|nt|turtle)$/.test(nm)){try{const proj=buildProjectFromTurtle(rd.result);if(proj.error){alert(proj.error);return;}asWs(proj,f.name);}catch(err){alert("Could not parse this Turtle file: "+(err&&err.message||err));}}else{fetch("/api/import-project",{method:"POST",headers:{"Content-Type":"text/plain"},body:rd.result}).then(r=>r.ok?r.json():Promise.reject()).then(d=>asWs({prefix:d.prefix,iri:d.iri,terms:d.terms||[]},f.name)).catch(()=>alert("Opening a .owl/.rdf as a project needs the Python backend running (uvicorn app:app). .ttl files open here without it."));}};rd.readAsText(f);e.target.value="";};
@@ -3413,7 +3452,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       var el=document.getElementById("expLineage");if(el)el.checked=false;
       if(mapMode==="expanded"){expNeedFit=true;renderMap();setTimeout(function(){if(typeof fitExp==="function")fitExp();},60);}
       else renderMap();
-    };var el=document.getElementById("expLineage");if(el)el.onchange=function(e){expLineageOn=e.target.checked;applyExpFocus();};var efind=document.getElementById("expFind");if(efind){var _efc=function(){var v=(efind.value||"").trim();if(!v)return;var lv=v.toLowerCase();var hit=(terms||[]).find(function(t){return (ownLabel(t)||"")===v||localOf(t.name)===v||t.name===v;})||(terms||[]).find(function(t){return ((ownLabel(t)||"").toLowerCase().indexOf(lv)>=0)||localOf(t.name).toLowerCase().indexOf(lv)>=0;});if(hit){selId=hit.id;expLineageOn=true;var cb=document.getElementById("expLineage");if(cb)cb.checked=true;renderMap();}};efind.addEventListener("change",_efc);efind.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();_efc();}});}var sz=document.getElementById("expSize");if(sz)sz.oninput=e=>{expNodeScale=+e.target.value;applyNodeScale();};var _fa=document.getElementById("fcAttr"),_fc=document.getElementById("fcConn"),_fp=document.getElementById("fcPred"),_fps=document.getElementById("fcPredSel"),_fzr=document.getElementById("fcZoomReset");function _fsync(){if(_fa)focusOpts.attrs=_fa.checked;if(_fc)focusOpts.conn=_fc.checked;if(_fp)focusOpts.pred=_fp.checked;if(_fps)_fps.style.display=(_fp&&_fp.checked)?"":"none";if(_fps)focusOpts.predName=_fps.value||"";renderMap();}[_fa,_fc,_fp].forEach(el=>{if(el)el.onchange=_fsync;});if(_fps)_fps.onchange=()=>{focusOpts.predName=_fps.value||"";renderMap();};if(_fzr)_fzr.onclick=()=>{fzoom={k:1,x:0,y:0};renderMap();};var _mh=document.getElementById("fcModeHier"),_ma=document.getElementById("fcModeAttr");var _tbfo=document.getElementById("fcToBFO");if(_tbfo)_tbfo.onclick=()=>{_focusToBFO=!_focusToBFO;_tbfo.classList.toggle("active",_focusToBFO);renderMap();};function _setMode(m){_focusMode=m;if(_mh)_mh.classList.toggle("active",m==="hier");if(_ma)_ma.classList.toggle("active",m==="attrs");if(_tbfo)_tbfo.style.display=(m==="hier")?"":"none";fzoom={k:1,x:0,y:0};renderMap();}if(_mh)_mh.onclick=()=>_setMode("hier");if(_ma)_ma.onclick=()=>_setMode("attrs");var _smN=document.getElementById("smNode"),_smE=document.getElementById("smEdge"),_mf=document.getElementById("mapFind"),_mfl=document.getElementById("mapFindList"),_mseg=document.getElementById("fcModeSeg");function refreshMapFind(){if(!_mfl)return;var opts;if(_searchMode==="edge"){opts=_usedPredicates();}else{opts=(terms||[]).map(function(t){return ownLabel(t)||localOf(t.name);}).filter(Boolean).sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:1;});}_mfl.innerHTML=opts.map(function(o){return "<option value=\""+(o.replace(/"/g,"&quot;"))+"\">";}).join("");}function setSearchMode(m){_searchMode=m;if(_smN)_smN.classList.toggle("active",m==="node");if(_smE)_smE.classList.toggle("active",m==="edge");if(_mseg)_mseg.style.display=(m==="edge")?"none":"";if(_mf){_mf.placeholder=(m==="edge")?"find a predicate\u2026":"find a term\u2026";_mf.value="";}refreshMapFind();if(m==="edge"){_predFilter="";}if(mapMode!=="focus"){setMode("focus");}else{renderMap();}}if(_smN)_smN.onclick=function(){setSearchMode("node");};if(_smE)_smE.onclick=function(){setSearchMode("edge");};if(_mf){_mf.addEventListener("focus",refreshMapFind);function _commit(fuzzy){var v=(_mf.value||"").trim();if(_searchMode==="edge"){_predFilter=v;if(mapMode!=="focus")setMode("focus");else renderMap();return;}if(!v)return;var hit=(terms||[]).find(function(t){return (ownLabel(t)||"")===v||localOf(t.name)===v||t.name===v;});if(!hit&&fuzzy){var lv=v.toLowerCase();hit=(terms||[]).find(function(t){return ((ownLabel(t)||"").toLowerCase().indexOf(lv)>=0)||localOf(t.name).toLowerCase().indexOf(lv)>=0;});}if(hit){selId=hit.id;if(mapMode!=="focus")setMode("focus");render();}}_mf.addEventListener("input",function(){var v=(_mf.value||"").trim();if(!v){if(_searchMode==="edge"){_predFilter="";if(mapMode==="focus")renderMap();}return;}if(_searchMode==="node"){var ex=(terms||[]).some(function(t){return (ownLabel(t)||"")===v||localOf(t.name)===v||t.name===v;});if(ex)_commit(false);}});_mf.addEventListener("change",function(){_commit(false);});_mf.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();_commit(true);}});}})();
+    };var bgBtn=document.getElementById("bloomGroup");if(bgBtn)bgBtn.onclick=showGroupFilterPopup;var el=document.getElementById("expLineage");if(el)el.onchange=function(e){expLineageOn=e.target.checked;applyExpFocus();};var efind=document.getElementById("expFind");if(efind){var _efc=function(){var v=(efind.value||"").trim();if(!v)return;var lv=v.toLowerCase();var hit=(terms||[]).find(function(t){return (ownLabel(t)||"")===v||localOf(t.name)===v||t.name===v;})||(terms||[]).find(function(t){return ((ownLabel(t)||"").toLowerCase().indexOf(lv)>=0)||localOf(t.name).toLowerCase().indexOf(lv)>=0;});if(hit){selId=hit.id;expLineageOn=true;var cb=document.getElementById("expLineage");if(cb)cb.checked=true;renderMap();}};efind.addEventListener("change",_efc);efind.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();_efc();}});}var sz=document.getElementById("expSize");if(sz)sz.oninput=e=>{expNodeScale=+e.target.value;applyNodeScale();};var _fa=document.getElementById("fcAttr"),_fc=document.getElementById("fcConn"),_fp=document.getElementById("fcPred"),_fps=document.getElementById("fcPredSel"),_fzr=document.getElementById("fcZoomReset");function _fsync(){if(_fa)focusOpts.attrs=_fa.checked;if(_fc)focusOpts.conn=_fc.checked;if(_fp)focusOpts.pred=_fp.checked;if(_fps)_fps.style.display=(_fp&&_fp.checked)?"":"none";if(_fps)focusOpts.predName=_fps.value||"";renderMap();}[_fa,_fc,_fp].forEach(el=>{if(el)el.onchange=_fsync;});if(_fps)_fps.onchange=()=>{focusOpts.predName=_fps.value||"";renderMap();};if(_fzr)_fzr.onclick=()=>{fzoom={k:1,x:0,y:0};renderMap();};var _mh=document.getElementById("fcModeHier"),_ma=document.getElementById("fcModeAttr");var _tbfo=document.getElementById("fcToBFO");if(_tbfo)_tbfo.onclick=()=>{_focusToBFO=!_focusToBFO;_tbfo.classList.toggle("active",_focusToBFO);renderMap();};function _setMode(m){_focusMode=m;if(_mh)_mh.classList.toggle("active",m==="hier");if(_ma)_ma.classList.toggle("active",m==="attrs");if(_tbfo)_tbfo.style.display=(m==="hier")?"":"none";fzoom={k:1,x:0,y:0};renderMap();}if(_mh)_mh.onclick=()=>_setMode("hier");if(_ma)_ma.onclick=()=>_setMode("attrs");var _smN=document.getElementById("smNode"),_smE=document.getElementById("smEdge"),_mf=document.getElementById("mapFind"),_mfl=document.getElementById("mapFindList"),_mseg=document.getElementById("fcModeSeg");function refreshMapFind(){if(!_mfl)return;var opts;if(_searchMode==="edge"){opts=_usedPredicates();}else{opts=(terms||[]).map(function(t){return ownLabel(t)||localOf(t.name);}).filter(Boolean).sort(function(a,b){return a.toLowerCase()<b.toLowerCase()?-1:1;});}_mfl.innerHTML=opts.map(function(o){return "<option value=\""+(o.replace(/"/g,"&quot;"))+"\">";}).join("");}function setSearchMode(m){_searchMode=m;if(_smN)_smN.classList.toggle("active",m==="node");if(_smE)_smE.classList.toggle("active",m==="edge");if(_mseg)_mseg.style.display=(m==="edge")?"none":"";if(_mf){_mf.placeholder=(m==="edge")?"find a predicate\u2026":"find a term\u2026";_mf.value="";}refreshMapFind();if(m==="edge"){_predFilter="";}if(mapMode!=="focus"){setMode("focus");}else{renderMap();}}if(_smN)_smN.onclick=function(){setSearchMode("node");};if(_smE)_smE.onclick=function(){setSearchMode("edge");};if(_mf){_mf.addEventListener("focus",refreshMapFind);function _commit(fuzzy){var v=(_mf.value||"").trim();if(_searchMode==="edge"){_predFilter=v;if(mapMode!=="focus")setMode("focus");else renderMap();return;}if(!v)return;var hit=(terms||[]).find(function(t){return (ownLabel(t)||"")===v||localOf(t.name)===v||t.name===v;});if(!hit&&fuzzy){var lv=v.toLowerCase();hit=(terms||[]).find(function(t){return ((ownLabel(t)||"").toLowerCase().indexOf(lv)>=0)||localOf(t.name).toLowerCase().indexOf(lv)>=0;});}if(hit){selId=hit.id;if(mapMode!=="focus")setMode("focus");render();}}_mf.addEventListener("input",function(){var v=(_mf.value||"").trim();if(!v){if(_searchMode==="edge"){_predFilter="";if(mapMode==="focus")renderMap();}return;}if(_searchMode==="node"){var ex=(terms||[]).some(function(t){return (ownLabel(t)||"")===v||localOf(t.name)===v||t.name===v;});if(ex)_commit(false);}});_mf.addEventListener("change",function(){_commit(false);});_mf.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();_commit(true);}});}})();
 
   function seed(){PART="";terms=[];selId=null;}
 
@@ -4277,38 +4316,48 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       if(!bar._wired){bar._wired=true;bar.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".gidx");if(!c||c.classList.contains("empty"))return;
         _glossLetter=c.getAttribute("data-letter")||"";var si=document.getElementById("glosssearch");if(si)si.value="";loadGlossary(_glossPfx,"",_glossLetter);});}
     }
+    function _glossRowsOf(o,prefix,q,kind){var out=[],qq=(q||"").trim().toLowerCase(),cls=o.classes||{},props=o.props||[];
+      if(kind==="all"||kind==="class"){Object.keys(cls).forEach(function(k){var c=cls[k]||{};out.push({code:k,label:c.l||k,alt:c.a||"",def:c.d||"",iri:c.u||"",kind:"class",pfx:prefix});});}
+      if(kind==="all"||kind==="prop"){props.forEach(function(p){p=p||{};out.push({code:p.c,label:p.l||p.c,alt:p.a||"",def:p.d||"",iri:p.u||"",kind:"prop",pfx:prefix});});}
+      if(qq)out=out.filter(function(r){return [r.label,r.code,r.alt,r.def].some(function(s){return String(s||"").toLowerCase().indexOf(qq)>=0;});});
+      out.sort(function(a,b){return String(a.label||a.code||"").toLowerCase().localeCompare(String(b.label||b.code||"").toLowerCase());});
+      return out;}
     function loadGlossary(pfx,q,letter){var body=document.getElementById("glossbody"),meta=document.getElementById("glossmeta");if(!body)return;
     if(typeof letter==="string")_glossLetter=letter;
     var catbar=document.getElementById("glosscat");if(catbar){Array.prototype.forEach.call(catbar.querySelectorAll(".gcat"),function(b){b.classList.toggle("active",(b.getAttribute("data-kind")||"all")===(_glossKind||"all"));});}
     if(pfx==="__all__")return loadGlossaryAll(q);
-    meta.textContent="Loading\u2026";
-    fetch("/api/glossary?prefix="+encodeURIComponent(pfx)+"&q="+encodeURIComponent(q||"")+"&letter="+encodeURIComponent(_glossLetter||"")+"&kind="+encodeURIComponent(_glossKind||"all")+"&limit=50000").then(function(r){return r.json();}).then(function(d){
-      if(_glossPfx!==pfx)return;var rows=d.rows||[];
-      renderGlossIndex(d.letters||[]);
-      var scope=_glossLetter?(" \u00b7 starting \u201c"+_glossLetter+"\u201d"):"";
-      meta.textContent=(d.total||0)+" term"+((d.total===1)?"":"s")+((d.total>rows.length)?(" \u00b7 showing first "+rows.length):"")+(q?(" matching \u201c"+q+"\u201d"):scope);
-      if(!rows.length){body.innerHTML='<tr><td colspan="4" class="glossempty">'+(q?"No terms match that search.":(_glossLetter?"No terms start with \u201c"+_glossLetter+"\u201d.":"No terms cached yet \u2014 add this ontology to a project so it gets indexed."))+'</td></tr>';return;}
-      body.innerHTML=rows.map(function(r){var uri=r.iri||"";var sho=uri.replace(/^https?:\/\//,"");
+    var o=ONTOS[pfx];if(!o){meta.textContent="Ontology not loaded.";body.innerHTML="";return;}
+    var all=_glossRowsOf(o,pfx,q,_glossKind||"all");
+    all.forEach(function(r){var ch=String(r.label||r.code||"").trim().charAt(0).toUpperCase();r._b=(ch>="A"&&ch<="Z")?ch:"#";});
+    var letters=[],seenL={};all.forEach(function(r){if(!seenL[r._b]){seenL[r._b]=1;letters.push(r._b);}});
+    letters.sort(function(a,b){if(a==="#")return 1;if(b==="#")return -1;return a<b?-1:(a>b?1:0);});
+    renderGlossIndex(letters);
+    var rows=_glossLetter?all.filter(function(r){return r._b===String(_glossLetter).toUpperCase();}):all;
+    var total=rows.length;
+    var scope=_glossLetter?(" \u00b7 starting \u201c"+_glossLetter+"\u201d"):"";
+    meta.textContent=total+" term"+((total===1)?"":"s")+(q?(" matching \u201c"+q+"\u201d"):scope);
+    if(!rows.length){body.innerHTML='<tr><td colspan="4" class="glossempty">'+(q?"No terms match that search.":(_glossLetter?"No terms start with \u201c"+_glossLetter+"\u201d.":"No terms cached yet \u2014 add this ontology to a project so it gets indexed."))+'</td></tr>';return;}
+    body.innerHTML=rows.map(function(r){var uri=r.iri||"";var sho=uri.replace(/^https?:\/\//,"");
         return '<tr><td class="gterm">'+esc(r.label||r.code)+(r.kind==="prop"?' <span class="gkind">rel</span>':"")+'</td><td class="galt">'+altChips(r.alt)+'</td><td class="guri">'+(uri?('<a href="'+escA(uri)+'" target="_blank" rel="noopener" title="'+escA(uri)+'">'+esc(uri)+'</a>'):"")+'</td><td class="gdef">'+esc(r.def||"")+'</td></tr>';}).join("");
-    }).catch(function(){meta.textContent="Failed to load glossary.";});}
+    }
     function loadGlossaryAll(q){var body=document.getElementById("glossbody"),meta=document.getElementById("glossmeta");if(!body)return;
       var list=_loadedOntos();if(!list.length){renderGlossIndex([]);meta.textContent="";body.innerHTML='<tr><td colspan="4" class="glossempty">No reference ontologies loaded.</td></tr>';return;}
-      meta.textContent="Loading "+list.length+" ontolog"+(list.length===1?"y":"ies")+"\u2026";
-      var CAP=2000;
-      var calls=list.map(function(o){return fetch("/api/glossary?prefix="+encodeURIComponent(o.prefix)+"&q="+encodeURIComponent(q||"")+"&letter="+encodeURIComponent(_glossLetter||"")+"&kind="+encodeURIComponent(_glossKind||"all")+"&limit="+CAP).then(function(r){return r.json();}).then(function(d){return {o:o,d:d};}).catch(function(){return {o:o,d:{rows:[],total:0,letters:[]}};});});
-      Promise.all(calls).then(function(res){
-        if(_glossPfx!=="__all__")return;
-        var merged=[],total=0,lset={};
-        res.forEach(function(x){var col=ontoColor(x.o.prefix);(x.d.rows||[]).forEach(function(r){r._pfx=x.o.prefix;r._oname=x.o.name;r._ocol=col;merged.push(r);});total+=(x.d.total||0);(x.d.letters||[]).forEach(function(L){lset[L]=1;});});
-        merged.sort(function(a,b){return (a.label||a.code||"").toLowerCase().localeCompare((b.label||b.code||"").toLowerCase());});
-        renderGlossIndex(Object.keys(lset));
-        var shown=merged.slice(0,CAP);
-        var scope=_glossLetter?(" \u00b7 starting \u201c"+_glossLetter+"\u201d"):"";
-        meta.textContent=total+" term"+(total===1?"":"s")+" across "+list.length+" ontolog"+(list.length===1?"y":"ies")+((merged.length>shown.length)?(" \u00b7 showing first "+shown.length):"")+(q?(" matching \u201c"+q+"\u201d"):scope);
-        if(!shown.length){body.innerHTML='<tr><td colspan="4" class="glossempty">'+(q?"No terms match that search.":(_glossLetter?"No terms start with \u201c"+_glossLetter+"\u201d.":"No terms cached yet \u2014 add these ontologies to a project so they get indexed."))+'</td></tr>';return;}
-        body.innerHTML=shown.map(function(r){var uri=r.iri||"";var sho=uri.replace(/^https?:\/\//,"");
-          return '<tr><td class="gterm"><span class="otdot" style="background:'+r._ocol+'" title="'+escA(r._oname||r._pfx)+'"></span> '+esc(r.label||r.code)+' <span class="gkind" style="border-color:'+r._ocol+'">'+esc(r._pfx)+'</span>'+(r.kind==="prop"?' <span class="gkind">rel</span>':"")+'</td><td class="galt">'+altChips(r.alt)+'</td><td class="guri">'+(uri?('<a href="'+escA(uri)+'" target="_blank" rel="noopener" title="'+escA(uri)+'">'+esc(uri)+'</a>'):"")+'</td><td class="gdef">'+esc(r.def||"")+'</td></tr>';}).join("");
-      }).catch(function(){meta.textContent="Failed to load glossary.";});}
+      var allRows=[];
+      list.forEach(function(x){var o=ONTOS[x.prefix];if(!o)return;var col=ontoColor(x.prefix);_glossRowsOf(o,x.prefix,q,_glossKind||"all").forEach(function(r){r._pfx=x.prefix;r._oname=x.name;r._ocol=col;allRows.push(r);});});
+      allRows.sort(function(a,b){return String(a.label||a.code||"").toLowerCase().localeCompare(String(b.label||b.code||"").toLowerCase());});
+      allRows.forEach(function(r){var ch=String(r.label||r.code||"").trim().charAt(0).toUpperCase();r._b=(ch>="A"&&ch<="Z")?ch:"#";});
+      var lset={},letters=[];allRows.forEach(function(r){if(!lset[r._b]){lset[r._b]=1;letters.push(r._b);}});
+      letters.sort(function(a,b){if(a==="#")return 1;if(b==="#")return -1;return a<b?-1:(a>b?1:0);});
+      renderGlossIndex(letters);
+      var rows=_glossLetter?allRows.filter(function(r){return r._b===String(_glossLetter).toUpperCase();}):allRows;
+      var CAP=2000;var shown=rows.slice(0,CAP);
+      var total=rows.length;
+      var scope=_glossLetter?(" \u00b7 starting \u201c"+_glossLetter+"\u201d"):"";
+      meta.textContent=total+" term"+(total===1?"":"s")+" across "+list.length+" ontolog"+(list.length===1?"y":"ies")+(q?(" matching \u201c"+q+"\u201d"):scope);
+      if(!shown.length){body.innerHTML='<tr><td colspan="4" class="glossempty">'+(q?"No terms match that search.":(_glossLetter?"No terms start with \u201c"+_glossLetter+"\u201d.":"No terms cached yet \u2014 add these ontologies to a project so they get indexed."))+'</td></tr>';return;}
+      body.innerHTML=shown.map(function(r){var uri=r.iri||"";var sho=uri.replace(/^https?:\/\//,"");
+          return '<tr><td class="gterm"><span class="otdot" style="background:'+r._ocol+'" title="'+escA(r._oname||r._pfx)+'"></span> '+esc(r.label||r.code)+' '+(r.kind==="prop"?' <span class="gkind">rel</span>':"")+'</td><td class="galt">'+altChips(r.alt)+'</td><td class="guri">'+(uri?('<a href="'+escA(uri)+'" target="_blank" rel="noopener" title="'+escA(uri)+'">'+esc(uri)+'</a>'):"")+'</td><td class="gdef">'+esc(r.def||"")+'</td></tr>';}).join("");
+    }
   (function(){var ol=document.getElementById("ontolist");if(ol&&!ol._glossWired){ol._glossWired=true;
     ol.addEventListener("click",function(ev){var t=ev.target.closest&&ev.target.closest(".onto[data-gloss]");if(t)openGlossary(t.getAttribute("data-gloss"),t.getAttribute("data-gname")||t.getAttribute("data-gloss"),t.getAttribute("data-gdesc")||"",t.getAttribute("data-giri")||"");});}
     var vob=document.getElementById("viewOntosBtn");if(vob)vob.onclick=openOntoViewer;})();

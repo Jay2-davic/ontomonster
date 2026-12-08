@@ -24,10 +24,10 @@ from pathlib import Path
 import yaml
 from rdflib import Graph, URIRef, Literal, RDF, OWL
 
-from . import exporter
-from . import parquet_store as pqs
-from .project import Project
-from .project_io import build_graph, _local
+from ontomonster.export import unit as exporter
+from ontomonster.project import parquet as pqs
+from ontomonster.project.model import Project
+from ontomonster.project.io import build_graph, _local
 import re as _re
 
 _BAD_IRI = _re.compile(r"[\s<>\"{}|\\^`]")

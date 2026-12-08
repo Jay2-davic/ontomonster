@@ -40,7 +40,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 
-from .ontology_loader import _parse_file
+from ontomonster.ontology_upload.onto_parse import (
+    _parse_file,
+    extract_file_metadata,
+)
 
 logger = logging.getLogger("onto_monster")
 
@@ -49,6 +52,8 @@ logger = logging.getLogger("onto_monster")
 BIG_TERMS = 12000
 # Number of parallel workers for parsing.
 MAX_WORKERS = min(max(1, os.cpu_count() - 1), 6) if os.cpu_count() else 4
+# Files larger than this require cache: true in sources.yaml
+LARGE_FILE_AUTO_SKIP_MB = 1000  # With pyoxigraph, even 800 MB files parse fast
 CATALOG = "catalog.parquet"
 # The schema of the sidecar columns. Change it to force a new parse.
 SCHEMA = "v20"
@@ -315,16 +320,21 @@ def _read_terms(refdir: Path, slug: str) -> dict:
 def _parse_file_wrapper(args):
     """Parse a file and return its record. Worker for parallel parsing.
 
-    The argument args is a tuple (path_str, declared_prefix). The
-    declared_prefix is the prefix from sources.yaml, or None.
+    The argument args is a tuple (path_str, declared_prefix,
+    declared_namespace). Both declared values come from sources.yaml
+    and may be None.
     """
     path_str = None
     try:
-        path_str, declared_prefix = args
+        path_str, declared_prefix, declared_namespace = args
         p = Path(path_str)
         logger.debug("refcache: starting parse of %s", p.name)
         t0 = time.time()
-        recs = _parse_file(p, declared_prefix=declared_prefix)
+        recs = _parse_file(
+            p,
+            declared_prefix=declared_prefix,
+            declared_namespace=declared_namespace,
+        )
         elapsed = time.time() - t0
         rec = (
             recs[0]
@@ -338,7 +348,7 @@ def _parse_file_wrapper(args):
     except Exception as e:  # noqa: BLE001
         # If path_str wasn't unpacked yet, get it from args
         if path_str is None:
-            path_str, _ = args
+            path_str = args[0]
         logger.error(
             "refcache: exception parsing %s: %s",
             Path(path_str).name, str(e),
@@ -555,27 +565,39 @@ def build(
             phase="load", file="", done=0, total=total, note="reading catalog"
         )
 
-    # Build a map from file name to declared prefix. The sources.yaml
-    # file declares the prefix and namespace of each reference. The code
-    # uses it as the ontology key, overriding the file-name rule. When
-    # two files declare the same prefix, keep the first. Track collisions
-    # and report once.
+    # Every file keeps its declared prefix, because the parser needs it
+    # even when two files share one. Collisions only log a warning, so
+    # parsing is not blocked and the shared prefix stays recorded.
     filename_to_prefix = {}
+    filename_to_namespace = {}
     prefix_collisions = {}
     if sources_yaml_data:
         for o in sources_yaml_data.get("ontologies") or []:
             fn = o.get("filename")
             pfx = o.get("prefix")
+            if fn and o.get("namespace"):
+                filename_to_namespace[fn] = o.get("namespace")
             if fn and pfx:
-                if pfx in prefix_collisions:
-                    prefix_collisions[pfx].append(fn)
-                elif pfx in filename_to_prefix.values():
+                if pfx in filename_to_prefix.values():
+                    # Track collision for warning only; do not block parsing
                     prev = [
                         k for k, v in filename_to_prefix.items() if v == pfx
                     ][0]
-                    prefix_collisions[pfx] = [prev, fn]
-                else:
-                    filename_to_prefix[fn] = pfx
+                    if pfx not in prefix_collisions:
+                        prefix_collisions[pfx] = [prev]
+                    prefix_collisions[pfx].append(fn)
+                # Always record the prefix so the parser gets declared_prefix
+                filename_to_prefix[fn] = pfx
+
+    # Large files are parsed only when sources.yaml opts in with
+    # cache: true. This keeps very big ontologies from slowing the build
+    # unless the user asks for them.
+    filename_to_cache_opt_in = {}
+    if sources_yaml_data:
+        for o in sources_yaml_data.get("ontologies") or []:
+            fn = o.get("filename")
+            if fn and o.get("cache") is True:
+                filename_to_cache_opt_in[fn] = True
 
     # 1) Hash each file. Decide if the file is new, unchanged or
     # changed. Detect duplicates.
@@ -667,14 +689,26 @@ def build(
             parse_jobs_parallel = []
             parse_jobs_sequential = []
 
+            skipped_large = 0
             for x in todo_sorted:
                 (s, p, sha, slug, state, version, dup_of, have_side,
                  size, mtime) = x
+                file_size_mb = size / (1024 * 1024)
+                if file_size_mb > LARGE_FILE_AUTO_SKIP_MB:
+                    if p.name not in filename_to_cache_opt_in:
+                        skipped_large += 1
+                        logger.info(
+                            "refcache: skipping large file %s "
+                            "(%.1f MB, no cache: true)",
+                            p.name, file_size_mb,
+                        )
+                        continue
                 if not dup_of and (state != "unchanged" or not have_side):
                     declared_pfx = filename_to_prefix.get(p.name)
+                    declared_ns = filename_to_namespace.get(p.name)
                     job = (
                         str(p), p, sha, slug, s, version, size, mtime,
-                        declared_pfx,
+                        declared_pfx, declared_ns,
                     )
 
                     # Parse large files one by one. This avoids
@@ -683,6 +717,13 @@ def build(
                         parse_jobs_sequential.append(job)
                     else:
                         parse_jobs_parallel.append(job)
+
+            if skipped_large > 0:
+                logger.info(
+                    "refcache: skipped %d large file(s) without "
+                    "cache: true",
+                    skipped_large,
+                )
 
             # Parse large files sequentially first
             parsed_results = {}
@@ -693,7 +734,7 @@ def build(
                 )
                 for job in parse_jobs_sequential:
                     (path_str, p, sha, slug, s, version, size, mtime,
-                     declared_pfx) = job
+                     declared_pfx, declared_ns) = job
                     logger.info(
                         "Parsing large file: %s (%.2f MB)",
                         p.name, size / (1024 * 1024),
@@ -710,7 +751,7 @@ def build(
                     )
                     try:
                         path_str, rec, err = _parse_file_wrapper(
-                            (path_str, declared_pfx)
+                            (path_str, declared_pfx, declared_ns)
                         )
                         if err:
                             rec["error"] = err
@@ -724,7 +765,9 @@ def build(
             # Parse remaining files in parallel with timeout
             parse_jobs = parse_jobs_parallel
             if parse_jobs:
-                paths_with_prefix = [(job[0], job[8]) for job in parse_jobs]
+                paths_with_prefix = [
+                    (job[0], job[8], job[9]) for job in parse_jobs
+                ]
                 executor = ProcessPoolExecutor(max_workers=MAX_WORKERS)
                 try:
                     # Submit all jobs and track futures
@@ -983,6 +1026,124 @@ def build(
     logger.debug("Records phase: %.3fs", t_end - t_records_start)
     logger.debug("Total build time: %.3fs", t_end - t_start)
     return out
+
+
+_SOURCE_SUBDIRS = ("reference_ontos", "archive_ontos")
+_ONTOLOGY_PATTERNS = ("*.ttl", "*.owl", "*.rdf")
+
+
+def sync_sources_yaml(ref_root: Path) -> dict:
+    """Keep ref_root/sources.yaml in step with the ontology files.
+
+    Scan reference_ontos and archive_ontos for .ttl, .owl and .rdf
+    files. Add an entry for each new file whose namespace can be read.
+    Fill in the namespace of existing entries that lack one. Existing
+    prefix and namespace values are never overwritten.
+
+    Args:
+        ref_root: Reference root folder that holds sources.yaml.
+
+    Returns:
+        A dict with lists "added", "updated" and "errors". Each list
+        holds file names.
+    """
+    report = {"added": [], "updated": [], "errors": []}
+    yaml_path = ref_root / "sources.yaml"
+    data: dict = {}
+    if yaml_path.exists():
+        try:
+            with yaml_path.open(encoding="utf-8") as fh:
+                loaded = yaml.safe_load(fh)
+        except (yaml.YAMLError, OSError) as e:
+            logger.error("Cannot read %s: %s", yaml_path, e)
+            report["errors"].append("sources.yaml")
+            return report
+        if loaded is not None and not isinstance(loaded, dict):
+            logger.error("Unexpected structure in %s", yaml_path)
+            report["errors"].append("sources.yaml")
+            return report
+        data = loaded or {}
+
+    if data.get("ontologies") is None:
+        data["ontologies"] = []
+    ontologies = data["ontologies"]
+    if not isinstance(ontologies, list):
+        logger.error("'ontologies' in %s is not a list", yaml_path)
+        report["errors"].append("sources.yaml")
+        return report
+
+    files = []
+    for sub in _SOURCE_SUBDIRS:
+        folder = ref_root / sub
+        if not folder.is_dir():
+            continue
+        for pattern in _ONTOLOGY_PATTERNS:
+            files.extend(folder.glob(pattern))
+    files.sort()
+
+    id_added = False
+    for path in files:
+        file_id = path.stem
+        fname = path.name
+        entry = next(
+            (
+                e for e in ontologies
+                if isinstance(e, dict)
+                and (e.get("id") == file_id or e.get("filename") == fname)
+            ),
+            None,
+        )
+
+        if entry is None:
+            meta = extract_file_metadata(path)
+            if meta is None:
+                logger.debug("No namespace found in %s", path)
+                report["errors"].append(fname)
+                continue
+            ontologies.append({
+                "id": file_id,
+                "filename": fname,
+                "prefix": meta["prefix"],
+                "namespace": meta["namespace"],
+            })
+            report["added"].append(fname)
+            continue
+
+        if entry.get("namespace"):
+            if not entry.get("id"):
+                entry["id"] = file_id
+                id_added = True
+            continue
+
+        meta = extract_file_metadata(path)
+        if meta is None:
+            logger.debug("No namespace found in %s", path)
+            report["errors"].append(fname)
+            continue
+        if not entry.get("id"):
+            entry["id"] = file_id
+            id_added = True
+        entry["prefix"] = meta["prefix"]
+        entry["namespace"] = meta["namespace"]
+        report["updated"].append(fname)
+
+    if report["added"] or report["updated"] or id_added:
+        try:
+            with yaml_path.open("w", encoding="utf-8") as fh:
+                yaml.safe_dump(
+                    data, fh, sort_keys=False, allow_unicode=True
+                )
+        except OSError as e:
+            logger.error("Cannot write %s: %s", yaml_path, e)
+            report["errors"].append("sources.yaml")
+
+    if report["added"] or report["updated"]:
+        logger.info(
+            "sources.yaml sync: %d added, %d updated",
+            len(report["added"]),
+            len(report["updated"]),
+        )
+    return report
 
 
 def build_async(refdir: Path, sources: list, sources_yaml_data=None):

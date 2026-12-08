@@ -39,6 +39,22 @@ from rdflib.namespace import SKOS
 from rdflib.collection import Collection
 
 logger = logging.getLogger("onto_monster")
+# rdflib logs malformed HTML literals at INFO/WARNING. The parse still
+# succeeds, so hide them here. Matches project_io.py and exporter.py.
+logging.getLogger("rdflib.term").setLevel(logging.ERROR)
+
+# Try to import pyoxigraph parser
+try:
+    from ontomonster.ontology_upload.onto_parse_oxigraph import (
+        parse_file_oxigraph,
+    )
+    _parse_file_oxigraph = parse_file_oxigraph
+    logger.info("Using pyoxigraph parser (16x faster)")
+except ImportError as e:
+    _parse_file_oxigraph = None
+    logger.info(
+        "Pyoxigraph not available (%s), using rdflib (slower)", e
+    )
 
 IAO_DEF = URIRef("http://purl.obolibrary.org/obo/IAO_0000115")
 DEPRECATED = URIRef("http://www.w3.org/2002/07/owl#deprecated")
@@ -136,6 +152,87 @@ def _file_prefix(name: str) -> str:
     stem = Path(name).stem
     first = stem.split("_", 1)[0]
     return "".join(c for c in first if c.isalnum() or c == "-").lower()
+
+
+# Namespace declarations sit at the top of Turtle and RDF/XML files,
+# so only the header is scanned. This keeps large files cheap to read.
+_HEADER_LINE_LIMIT = 500
+_TTL_SUBJECT_RE = re.compile(r"^\s*<([^>\s]+)>")
+_TTL_ONTOLOGY_RE = re.compile(r"\b(?:a|rdf:type)\s+owl:Ontology\b")
+_TTL_PREFIX_RE = re.compile(r"@prefix\s+([\w.\-]*):\s*<([^>\s]+)>")
+_XML_ONTOLOGY_RE = re.compile(
+    r'<owl:Ontology\b[^>]*?\brdf:about\s*=\s*"([^"]+)"'
+)
+_XML_XMLNS_RE = re.compile(r'xmlns:([\w.\-]+)\s*=\s*"([^"]+)"')
+
+
+def _turtle_ontology_subject(lines: list) -> "str | None":
+    """Return the IRI of the subject typed as owl:Ontology.
+
+    The subject IRI can sit on the same line as the type or on an
+    earlier line. The last IRI seen at the start of a line is kept.
+    """
+    subject = None
+    for line in lines:
+        m = _TTL_SUBJECT_RE.match(line)
+        if m:
+            subject = m.group(1)
+        if subject and _TTL_ONTOLOGY_RE.search(line):
+            return subject
+    return None
+
+
+def extract_file_metadata(f: Path) -> "dict | None":
+    """Read the namespace and prefix from the header of an ontology file.
+
+    The namespace is the IRI of the owl:Ontology subject (Turtle) or
+    element (RDF/XML). If none is found, the first prefix whose IRI
+    ends in # or / is used. The prefix is the declared name for that
+    IRI, or a name derived from the namespace.
+
+    Args:
+        f: Path to a .ttl, .owl or .rdf file.
+
+    Returns:
+        A dict with keys "prefix" and "namespace", or None if no
+        namespace is found or the file cannot be read.
+    """
+    lines = []
+    try:
+        with f.open(encoding="utf-8", errors="replace") as fh:
+            for i, line in enumerate(fh):
+                if i >= _HEADER_LINE_LIMIT:
+                    break
+                lines.append(line)
+    except (OSError, UnicodeDecodeError) as e:
+        logger.debug("Cannot read header of %s: %s", f, e)
+        return None
+    text = "".join(lines)
+
+    prefixes = [(m.group(1), m.group(2))
+                for m in _TTL_PREFIX_RE.finditer(text)]
+    prefixes += [(m.group(1), m.group(2))
+                 for m in _XML_XMLNS_RE.finditer(text)]
+
+    namespace = _turtle_ontology_subject(lines)
+    if not namespace:
+        m = _XML_ONTOLOGY_RE.search(text)
+        if m:
+            namespace = m.group(1)
+    if not namespace:
+        for _, iri in prefixes:
+            if iri.endswith(("#", "/")):
+                namespace = iri
+                break
+    if not namespace:
+        return None
+
+    # An unnamed default prefix is skipped. Its name would be empty.
+    prefix = next(
+        (name for name, iri in prefixes if name and iri == namespace),
+        "",
+    ) or _derive_prefix(namespace)
+    return {"prefix": prefix, "namespace": namespace}
 
 
 def _derive_prefix(ns: str) -> str:
@@ -584,8 +681,46 @@ def _english_value(g, subj, preds) -> "str | None":
 
 
 def _parse_file(
-    f: Path, name: str = None, declared_prefix: str = None
+    f: Path,
+    name: str = None,
+    declared_prefix: str = None,
+    declared_namespace: str = None,
 ) -> list:
+    # Use pyoxigraph if enabled. The result keys are renamed to the
+    # rdflib record shape so that callers see one format.
+    if _parse_file_oxigraph is not None:
+        try:
+            result = _parse_file_oxigraph(
+                f,
+                declared_prefix=declared_prefix,
+                declared_namespace=declared_namespace,
+            )
+            classes = result.get("classes", [])
+            props = result.get("properties", [])
+            if not classes and not props:
+                return []
+            return [
+                {
+                    "prefix": result.get("prefix"),
+                    "iri": result.get("iri"),
+                    "file": result.get("file"),
+                    "title": result.get("title"),
+                    "desc": result.get("description"),
+                    "classes": classes,
+                    "props": props,
+                    "namespaces": result.get("namespaces", {}),
+                }
+            ]
+        except Exception as e:  # noqa: BLE001
+            # Broad handler needed: pyoxigraph and its parsers raise
+            # several error types. A failure here must not stop the
+            # scan, so the rdflib path below runs instead.
+            logger.warning(
+                "pyoxigraph parse failed for %s: %s, "
+                "falling back to rdflib",
+                f.name, e,
+            )
+
     nm = name or f.name
     t0 = time.time()
     g = _load_graph(f, nm)  # Decode, normalize and parse by file type.
@@ -593,6 +728,14 @@ def _parse_file(
     if t_parse > 0.5:
         logger.debug("ontology_loader: parsed %s in %.2fs", nm, t_parse)
     ns2pfx = {str(n): p for p, n in g.namespaces() if p}
+    # Empty-prefix namespaces (e.g. PROV-O ":") are dropped above, so
+    # the sources.yaml declaration is needed to map them back.
+    if declared_namespace:
+        # A prefix collision can leave declared_prefix as None, so fall
+        # back to the file's own prefix for this namespace.
+        pfx = declared_prefix or ns2pfx.get(declared_namespace)
+        if pfx:
+            ns2pfx[declared_namespace] = pfx
 
     onto = next((s for s in g.subjects(RDF.type, OWL.Ontology)), None) or next(
         (s for s in g.subjects(RDF.type, VOAF_VOCAB)), None
@@ -874,6 +1017,17 @@ def _parse_file(
 
 
 def load_ontologies(folder: Path):
+    """Load all reference ontology files from a folder.
+
+    Only files with a known extension are read. Files are read in
+    sorted order.
+
+    Args:
+        folder: Folder that holds the ontology files.
+
+    Returns:
+        The parsed ontology data for each file.
+    """
     out = []
     for f in sorted(
         p for p in Path(folder).glob("*") if p.suffix.lower() in EXTS

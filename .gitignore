@@ -18,12 +18,12 @@ venv/
 .claude/
 CLAUDE.md
 
-# Bundled reference ontologies are fetched separately, not committed
-src/ontomonster/data/ontologies/*
-!src/ontomonster/data/ontologies/.gitkeep
+# Development tools (local only, not committed)
+dev/
 
 # OS
 .DS_Store
 .code-review-graph/
 graphify-out/
 .mcp.json
+reference-ontologies/sources.yaml

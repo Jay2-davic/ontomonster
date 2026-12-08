@@ -83,10 +83,15 @@ def normalize_namespace(ns: str, name: str) -> str:
 
 
 class ProjectError(Exception):
+    """Raised when a project cannot be created or opened."""
     pass
 
 
 class Project:
+    """A project folder with its configuration.
+
+    Use create() to make a new project. Use open() to load one.
+    """
     def __init__(self, root: Path, config: dict):
         self.root = Path(root)
         self.config = config
@@ -165,6 +170,21 @@ class Project:
         }
 
     # Creation and loading.
+        """Create a project folder and return it.
+
+        Args:
+            parent: Folder in which to create the project folder.
+            name: Human-readable project name.
+            prefix: Namespace prefix. The default is the slug of name.
+            namespace: Base IRI. A # is added if it is missing.
+
+        Returns:
+            The new Project.
+
+        Raises:
+            ProjectError: If the parent does not exist or the folder
+                already exists.
+        """
     @classmethod
     def create(
         cls,
@@ -199,6 +219,21 @@ class Project:
         )
         return cls(root, cfg)
 
+        """Open a project from a folder or a project.toml file.
+
+        The function goes up from the given path to the nearest
+        project.toml. A file or subfolder inside a project also works.
+
+        Args:
+            location: Path to a project folder, to project.toml, or to a
+                file or subfolder in the project.
+
+        Returns:
+            The opened Project.
+
+        Raises:
+            ProjectError: If the path is empty or no project is found.
+        """
     @classmethod
     def open(cls, location) -> "Project":
         if not location or not str(location).strip():

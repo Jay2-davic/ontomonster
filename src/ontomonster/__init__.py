@@ -7,4 +7,4 @@ reference ontologies, for example CCO, IOF, QUDT and OBO. The tool
 conforms to ISO/IEC 21838-1.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"

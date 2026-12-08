@@ -1,6 +1,6 @@
 [project]
 name = "ontomonster"
-version = "1.0.0"
+version = "1.1.0"
 description = "Local ontology authoring tool aligned with BFO and CCO"
 readme = "README.md"
 license = { text = "BSD-3-Clause" }
@@ -21,6 +21,12 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.package-data]
+ontomonster = ["static/*", "static/**/*"]
+
 dependencies = [
     "fastapi>=0.110",
     "uvicorn[standard]>=0.29",
@@ -36,6 +42,7 @@ dev = [
     "playwright>=1.40",
     "pycodestyle>=2.11",
 ]
+fast = ["pyoxigraph>=0.3.0"]
 
 [project.urls]
 Homepage = "https://github.com/Jay2-davic/ontomonster"

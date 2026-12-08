@@ -158,6 +158,7 @@ def _read_table(save_dir) -> "pa.Table | None":
 
 
 def latest_version(save_dir, workspace: str) -> "str | None":
+    """Return the latest version of a workspace, or None."""
     t = _read_table(save_dir)
     if t is None:
         return None
@@ -172,6 +173,7 @@ def latest_version(save_dir, workspace: str) -> "str | None":
 
 
 def list_workspaces(save_dir) -> list[str]:
+    """Return the names of all saved workspaces."""
     t = _read_table(save_dir)
     if t is None:
         return []
@@ -270,6 +272,7 @@ def rename_workspace(save_dir, old: str, new: str) -> dict:
 
 
 def list_versions(save_dir, workspace: str) -> list[dict]:
+    """Return the version records of a workspace."""
     t = _read_table(save_dir)
     if t is None:
         return []
@@ -486,6 +489,21 @@ def _working_path(save_dir) -> Path:
 def save_working(
     save_dir, workspace: str, terms, groups=None, cited=None
 ) -> dict:
+    """Save the working draft of one workspace to Parquet.
+
+    Other workspaces in the same file are kept. A save does not
+    create a version.
+
+    Args:
+        save_dir: Folder of the project saves.
+        workspace: Name of the workspace.
+        terms: List of term records.
+        groups: Optional list of group records.
+        cited: Optional list of cited sources.
+
+    Returns:
+        A dict with the workspace name, a saved flag and the time.
+    """
     p = _working_path(save_dir)
     p.parent.mkdir(parents=True, exist_ok=True)
     data = {}
@@ -519,6 +537,15 @@ def save_working(
 
 
 def load_working(save_dir, workspace: str) -> "dict | None":
+    """Load the working draft of one workspace.
+
+    Args:
+        save_dir: Folder of the project saves.
+        workspace: Name of the workspace.
+
+    Returns:
+        The saved draft, or None if no draft exists.
+    """
     p = _working_path(save_dir)
     if not p.exists():
         return None
@@ -536,6 +563,7 @@ def load_working(save_dir, workspace: str) -> "dict | None":
 
 
 def list_working(save_dir) -> list[str]:
+    """Return the names of workspaces with a working draft."""
     p = _working_path(save_dir)
     if not p.exists():
         return []
