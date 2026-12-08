@@ -329,21 +329,16 @@ def _parse_file_wrapper(args):
         path_str, declared_prefix, declared_namespace = args
         p = Path(path_str)
         logger.debug("refcache: starting parse of %s", p.name)
-        t0 = time.time()
         recs = _parse_file(
             p,
             declared_prefix=declared_prefix,
             declared_namespace=declared_namespace,
         )
-        elapsed = time.time() - t0
         rec = (
             recs[0]
             if recs
             else {"file": p.name, "error": "no declared terms found"}
         )
-        # Log parse time at DEBUG level.
-        if elapsed > 1.0:
-            logger.debug("refcache: parsed %s in %.2fs", p.name, elapsed)
         return path_str, rec, None
     except Exception as e:  # noqa: BLE001
         # If path_str wasn't unpacked yet, get it from args
@@ -555,7 +550,6 @@ def build(
     (or None). The code reads the declared prefix of each file and uses
     it as the ontology key. The fallback is the file-name prefix.
     """
-    t_start = time.time()
     refdir.mkdir(parents=True, exist_ok=True)
     cat = _load_catalog(refdir)
     total = len(sources)
@@ -601,7 +595,6 @@ def build(
 
     # 1) Hash each file. Decide if the file is new, unchanged or
     # changed. Detect duplicates.
-    t_hash_start = time.time()
     plan, seen_hash = [], {}
     for i, s in enumerate(sources):
         p = Path(s["path"])
@@ -651,13 +644,6 @@ def build(
                 phase="check", file=p.name, done=i + 1, total=total, note=state
             )
 
-    t_hash_end = time.time()
-    n_unchanged = sum(1 for x in plan if x[4] == "unchanged" and x[7])
-    logger.debug(
-        "Hash phase: %.3fs, %d files, %d unchanged (fast path)",
-        t_hash_end - t_hash_start, len(plan), n_unchanged
-    )
-
     # 2) Check if catalog is current. If every file passes fast path and
     # has a sidecar, skip the build entirely and return phase "ready".
     todo = [
@@ -667,14 +653,10 @@ def build(
         _set(phase="ready", file="", done=total, total=total, note="")
         logger.debug("Catalog current, skipping build")
         # Skip to records phase
-        t_parse_start = time.time()
-        t_write_start = t_parse_start
-        t_write_end = t_parse_start
         parsed_n = 0
     else:
         # 3) Update the catalog. Parse the new and changed files, and the
         # files with no sidecar. Use parallel parsing for speed.
-        t_parse_start = time.time()
         parsed_n = 0
         if parse and todo:
             n_todo = len(todo)
@@ -909,22 +891,10 @@ def build(
             present = {str(Path(s["path"])) for s in sources}
             for gone in [k for k in cat if k not in present]:
                 cat.pop(gone, None)
-            t_write_start = time.time()
             _save_catalog(refdir, cat)
-            t_write_end = time.time()
             _set(phase="ready", file="", done=total, total=total, note="")
-        else:
-            t_write_start = t_parse_start
-            t_write_end = t_parse_start
-
-        logger.debug(
-            "Parse phase: %.3fs, %d files parsed",
-            t_write_start - t_parse_start, parsed_n
-        )
-        logger.debug("Catalog write: %.3fs", t_write_end - t_write_start)
 
     # 3) Make the records, one for each file.
-    t_records_start = time.time()
     out = []
     for (
         s,
@@ -984,7 +954,6 @@ def build(
         out.append(rec)
 
     # 4) Build crosswalk for namespace combination (if configured)
-    t_crosswalk_start = time.time()
     if sources_yaml_data and parse:
         # Determine reference root from sources
         ref_root = None
@@ -1017,14 +986,6 @@ def build(
                         classes_with_groups.append(cls)
                     rec["classes"] = classes_with_groups
 
-                logger.debug(
-                    "Crosswalk phase: %.3fs",
-                    time.time() - t_crosswalk_start
-                )
-
-    t_end = time.time()
-    logger.debug("Records phase: %.3fs", t_end - t_records_start)
-    logger.debug("Total build time: %.3fs", t_end - t_start)
     return out
 
 

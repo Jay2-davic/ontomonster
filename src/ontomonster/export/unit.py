@@ -468,6 +468,9 @@ def build_schema(project: dict, pm: dict) -> dict:
     stubs: dict = {}  # Stubs for external class_uri values.
 
     def stub_for(curie: str) -> str:
+        # A bare name has no prefix. It would become a relative IRI.
+        if ":" not in curie:
+            curie = prefix + ":" + curie
         nm = _safe(_local(curie))
         stubs.setdefault(
             nm, {"class_uri": obo_curie(curie, pm)}
@@ -535,7 +538,13 @@ def build_schema(project: dict, pm: dict) -> dict:
             else:
                 sname = _safe(c.get("pred"))  # One slot for each property.
                 if sname not in slots:
-                    slots[sname] = {"slot_uri": obo_curie(c["pred"], pm)}
+                    # A bare predicate would become a relative IRI.
+                    pred_curie = c["pred"]
+                    if ":" not in pred_curie:
+                        pred_curie = prefix + ":" + pred_curie
+                    slots[sname] = {
+                        "slot_uri": obo_curie(pred_curie, pm)
+                    }
                 tgt = _local(v) if _pfx(v) in (None, prefix) else None
                 if _is_lit(v):
                     rng = XSD2LINKML.get(
@@ -655,12 +664,12 @@ if _LINKML:
     }
 
 
-def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
+def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 300):
     """Run a LinkML generator in the same process (linkml.generators)
     and write the output.
 
     Args:
-        timeout: Maximum seconds to wait for generation (default 60)
+        timeout: Maximum seconds to wait for generation (default 300)
     """
     if not _LINKML:
         return (
@@ -673,15 +682,12 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
 
     # Use threading with timeout to prevent infinite hangs
     import threading
-    result = {"text": None, "error": None, "blank_nodes": 0}
+    result = {"text": None, "error": None}
 
     def _run_generator():
         try:
             gen_text = G(schema_path.as_posix()).serialize()
             result["text"] = gen_text
-            # Count blank nodes if SHACL
-            if kind == "shacl":
-                result["blank_nodes"] = gen_text.count("_:")
         except Exception as e:
             # Broad handler needed: LinkML generators can raise various
             # errors (ValueError, RuntimeError, RDF parse errors, etc).
@@ -693,10 +699,6 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
 
     if thread.is_alive():
         # Timeout occurred
-        logger.debug(
-            "export: %s generation timed out after %ds - skipping",
-            kind, timeout
-        )
         return False, (
             f"{kind} generation timed out after {timeout}s "
             f"(likely due to RDF canonicalization issue)"
@@ -716,13 +718,6 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 60):
                 f"Detail: {err_detail}"
             )
         return False, result["error"]
-
-    # Additional blank node check for SHACL
-    if kind == "shacl" and result["blank_nodes"] > 2000:
-        logger.warning(
-            "export: SHACL has %d blank nodes - possible relative IRIs "
-            "from unresolved references", result["blank_nodes"]
-        )
 
     try:
         out_path.write_text(result["text"], encoding="utf-8")

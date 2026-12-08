@@ -31,7 +31,6 @@ A file that failed gives {file, error}.
 
 import logging
 import re
-import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from rdflib import Graph, RDF, RDFS, OWL, URIRef, Literal
@@ -49,7 +48,6 @@ try:
         parse_file_oxigraph,
     )
     _parse_file_oxigraph = parse_file_oxigraph
-    logger.info("Using pyoxigraph parser (16x faster)")
 except ImportError as e:
     _parse_file_oxigraph = None
     logger.info(
@@ -722,11 +720,7 @@ def _parse_file(
             )
 
     nm = name or f.name
-    t0 = time.time()
     g = _load_graph(f, nm)  # Decode, normalize and parse by file type.
-    t_parse = time.time() - t0
-    if t_parse > 0.5:
-        logger.debug("ontology_loader: parsed %s in %.2fs", nm, t_parse)
     ns2pfx = {str(n): p for p, n in g.namespaces() if p}
     # Empty-prefix namespaces (e.g. PROV-O ":") are dropped above, so
     # the sources.yaml declaration is needed to map them back.

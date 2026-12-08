@@ -22,14 +22,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-# Configure logging based on ONTO_MONSTER_LOG environment variable.
 log_level = os.environ.get("ONTO_MONSTER_LOG", "INFO").upper()
 # Set root logger to WARNING to reduce noise from libraries.
 logging.basicConfig(
     level=logging.WARNING,
     format="%(message)s"
 )
-# Set onto_monster logger to user-specified level.
 logger = logging.getLogger("onto_monster")
 if log_level == "DEBUG":
     logger.setLevel(logging.DEBUG)
@@ -87,7 +85,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Routers keep the route logic. This file only wires them to the app.
 app.include_router(export.router)
 app.include_router(import_export.router)
 app.include_router(project_workspace.router)

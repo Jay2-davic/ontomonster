@@ -123,10 +123,6 @@ def _write_unit(
     if ok:
         files.append(f"{slug}.shacl.ttl")
     valid, notes = exporter.validate_schema(yaml_path)
-    print(
-        f"[export] {slug} v{version}: {len(files)} files, valid={valid}"
-        + ("" if ok else f", shacl_error={err[:60]}")
-    )
     return {
         "slug": slug,
         "version": version,

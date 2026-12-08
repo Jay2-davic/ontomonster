@@ -420,10 +420,6 @@ def save_version(
     )
     pq.write_table(table, _path(save_dir))
     n_terms = len({r["term_id"] for r in new_rows}) if new_rows else 0
-    logger.info(
-        "[parquet] saved %s v%s (%s, %d terms, %d groups, parent=%s)",
-        workspace, ver, bump, n_terms, len(groups or []), cur or "-",
-    )
     return {
         "workspace": workspace,
         "version": ver,

@@ -430,16 +430,23 @@ def parse_file_oxigraph(
     """
     path = pathlib.Path(file_path)
     fmt = _format_for(path)
+    # A base IRI lets relative IRIs resolve, such as in vann.rdf.
+    if declared_namespace:
+        base_iri = declared_namespace
+    else:
+        base_iri = path.as_uri()
     t0 = time.perf_counter()
     store = Store()
-    store.load(path=str(path), format=fmt, lenient=True)
+    store.load(
+        path=str(path), format=fmt, base_iri=base_iri, lenient=True
+    )
     parse_seconds = time.perf_counter() - t0
     logger.debug(
         "pyoxigraph: loaded %s in %.2fs", path.name, parse_seconds
     )
 
     # Untimed pass that reads the @prefix or xmlns declarations.
-    prefix_pass = parse(path=str(path), format=fmt)
+    prefix_pass = parse(path=str(path), format=fmt, base_iri=base_iri)
     for _ in prefix_pass:
         pass
     ns2pfx = {iri: p for p, iri in prefix_pass.prefixes.items() if p}

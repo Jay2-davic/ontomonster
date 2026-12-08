@@ -186,10 +186,6 @@ def _emit_ws(out, pr, org, slug, folder, cand, wdir=None):
                 "folder": folder,
             }
         )
-        logger.debug(
-            "org:%s: restored draft %s -> %d terms", org,
-            folder or slug, len(draft['terms'])
-        )
         return True
     try:
         hint = "xml" if cand.suffix.lower() in (".owl", ".rdf") else None
@@ -236,10 +232,6 @@ def _org_workspaces(pr: "Project", org: str, taken: set) -> list:
     if not base.is_dir():
         logger.debug("org:%s: folder not found: %s", org, base)
         return out
-    logger.debug(
-        "org:%s: scanning %s -> %s", org, base,
-        [p.name for p in sorted(base.iterdir())]
-    )
 
     # 1) Collect drafts from EVERY save location under the org: the save
     # folder of the org (<org>/save), each nested save folder of a
@@ -275,10 +267,6 @@ def _org_workspaces(pr: "Project", org: str, taken: set) -> list:
                     }
                 )
                 taken.add(slug)
-                logger.debug(
-                    "org:%s: restored '%s' from %s (%d terms)", org,
-                    slug, label, len(w['terms'])
-                )
 
     _harvest(base / "save", org + "/save")
     for sub in sorted(
@@ -404,10 +392,6 @@ def _collect_ws(pr, org, d, taken, out, depth=0, is_org_root=False):
             ):  # The folder hint is the stem.
                 taken.add(slug)
         if is_flat_container:
-            logger.debug(
-                "[org:%s] '%s' (flat) -> %d workspace(s)",
-                org, d.name, len(stems)
-            )
             # The flat container is the store of workspaces. Do not go
             # further into it.
             return
@@ -465,9 +449,6 @@ def _ref_sources(pr) -> list:
     except Exception:  # noqa: BLE001
         pass
     ref_count = sum(1 for s in src if s["source"] == "reference-repo")
-    logger.debug(
-        "ref_sources: found %d files from reference-repo", ref_count
-    )
     return src
 
 
