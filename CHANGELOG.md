@@ -4,7 +4,7 @@ All notable changes to OntoMonster are in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.1.0] - 2026-12-08
+## [1.1.0] - 2026-12-09
 
 Major architecture refactor: improved code organization, bug fixes, and
 performance enhancements.
@@ -22,6 +22,12 @@ performance enhancements.
   fallback.
 - Proper test structure mirroring `src/` for unit and integration tests.
 - Development tools in `dev/` (`benchmark_parsers`, `verify_pyoxigraph`).
+- Automatic OWL type inference for properties and classes in exports:
+  - Properties with `rdfs:range` pointing to XSD datatypes automatically typed as `owl:DatatypeProperty`
+  - Properties with `rdfs:range` pointing to classes automatically typed as `owl:ObjectProperty`
+  - Standard annotation properties (rdfs:label, skos:prefLabel, etc.) automatically typed as `owl:AnnotationProperty`
+  - Terms with `rdf:type` pointing to user-defined classes automatically typed as `owl:NamedIndividual`
+  - Complete type precedence: explicit rdf:type > annotation > object property > datatype property > individual > class
 
 ### Changed
 
@@ -41,6 +47,8 @@ performance enhancements.
   the same `STATE` and `ROOTS`. Separate objects caused data loss.
 - Domain and range filter runs only when the target node exists. This fixes
   autocomplete that showed only "influenced" for PROV-O.
+- ICE classes with both `rdfs:subClassOf` and `rdfs:range` now correctly export as `owl:Class` instead of properties
+- Internal `om:` namespace no longer appears in exported file declarations
 
 ## [1.0.0] - 2026-11-30
 
