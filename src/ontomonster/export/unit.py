@@ -71,7 +71,18 @@ _OM_INTERNAL = (
 )
 
 REQUIRED = {"rdf:type", "rdfs:label", "skos:definition"}
-STD = {**STD_PREFIXES, "linkml": "https://w3id.org/linkml/"}
+
+# Standard annotation properties that should be typed as owl:AnnotationProperty
+ANNOTATION_PROPERTIES = {
+    "rdfs:label", "rdfs:comment", "rdfs:seeAlso", "rdfs:isDefinedBy",
+    "skos:prefLabel", "skos:altLabel", "skos:hiddenLabel",
+    "skos:definition", "skos:note", "skos:example",
+    "skos:notation", "skos:scopeNote", "skos:historyNote",
+    "dc:title", "dc:description", "dc:creator", "dc:contributor",
+    "dcterms:title", "dcterms:description", "dcterms:created",
+    "owl:deprecated", "owl:versionInfo"
+}
+STD ={**STD_PREFIXES, "linkml": "https://w3id.org/linkml/"}
 XSD2LINKML = {
     "xsd:string": "string",
     "xsd:integer": "integer",
@@ -88,6 +99,30 @@ XSD2LINKML = {
     "xsd:time": "time",
     "xsd:anyURI": "uri",
 }
+
+# XSD and RDF datatypes (duplicated from build_schema for domain_ttl use)
+_XSD_DATATYPES = set(XSD2LINKML.keys()) | {
+    "owl:real",
+    "owl:rational",
+    "rdfs:Literal",
+    "rdf:langString",
+    "rdf:XMLLiteral",
+    "rdf:HTML",
+    "rdf:PlainLiteral",
+}
+
+
+def _is_xsd_datatype(v: str) -> bool:
+    """Check if value is an XSD or RDF datatype.
+
+    Args:
+        v: CURIE string like "xsd:string" or "owl:real"
+
+    Returns:
+        True if v is a known datatype
+    """
+    v = (v or "").strip()
+    return v in _XSD_DATATYPES or v.split(":")[0] == "xsd"
 
 
 def _local(name: str) -> str:
@@ -306,6 +341,8 @@ def _collect_used_prefixes(project: dict, pm: dict) -> set:
 
     # Always keep core LinkML/OWL/SKOS prefixes
     used.update(["linkml", "rdf", "rdfs", "owl", "xsd", "skos"])
+    # om: markers are internal and never emitted as OWL triples
+    used.discard("om")
     return used
 
 
@@ -781,6 +818,81 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
                     return True
         return False
 
+    def _is_datatype_property(t):
+        """Check if term should be exported as owl:DatatypeProperty.
+
+        A term is a DatatypeProperty if:
+        - It has rdfs:range with an XSD datatype value
+        - AND it does NOT have rdfs:subClassOf (that makes it a class)
+        - AND it does NOT have explicit rdf:type owl:ObjectProperty
+
+        Args:
+            t: Term dict with 'children' list
+
+        Returns:
+            True if term should be owl:DatatypeProperty
+        """
+        has_xsd_range = False
+        has_subclass = False
+        is_object_prop = False
+
+        for c in t.get("children", []):
+            pred = c.get("pred", "")
+            val = (c.get("val") or "").strip()
+            if pred == "rdfs:range" and _is_xsd_datatype(val):
+                has_xsd_range = True
+            elif pred == "rdfs:subClassOf":
+                has_subclass = True  # This is a class, not a property
+            elif pred == "rdf:type" and val.split(":")[-1] == "ObjectProperty":
+                is_object_prop = True
+
+        # Only infer property type if NOT a class
+        return has_xsd_range and not has_subclass and not is_object_prop
+
+    def _is_object_property_inferred(t):
+        """Check if term should be inferred as owl:ObjectProperty.
+
+        Inferred from rdfs:range pointing to a non-XSD class.
+        Terms with rdfs:subClassOf are classes, not properties.
+        Explicit rdf:type->ObjectProperty takes precedence.
+
+        Args:
+            t: Term dict with 'children' list
+
+        Returns:
+            True if term should be inferred as ObjectProperty
+        """
+        has_class_range = False
+        has_subclass = False
+        is_explicit = False
+
+        for c in t.get("children", []):
+            pred = c.get("pred", "")
+            val = (c.get("val") or "").strip()
+            if pred == "rdfs:range" and val and not _is_xsd_datatype(val):
+                # Range is not XSD, so it is likely a class
+                has_class_range = True
+            elif pred == "rdfs:subClassOf":
+                has_subclass = True  # This is a class, not a property
+            elif pred == "rdf:type" and "Property" in val:
+                # User explicitly set a property type
+                is_explicit = True
+
+        # Only infer property type if NOT a class
+        return has_class_range and not has_subclass and not is_explicit
+
+    def _is_annotation_property(t):
+        """Check if term is a standard annotation property.
+
+        Args:
+            t: Term dict with 'children' list
+
+        Returns:
+            True if term name is in ANNOTATION_PROPERTIES
+        """
+        tname = t.get("name", "")
+        return tname in ANNOTATION_PROPERTIES
+
     onto = URIRef(base.rstrip("/#"))
     g.add((onto, RDF.type, OWL.Ontology))
     for o in (
@@ -797,12 +909,77 @@ def domain_ttl(project: dict, pm: dict, out_path: Path):
     for t in project.get("terms", []):
         s = EX[_local(t["name"])]
         tname = t.get("name", "")
-        is_property = _is_object_property(t)
 
-        # Add type: ObjectProperty or Class
-        if is_property:
+        # Determine term type with comprehensive inference rules:
+        # 1. Explicit rdf:type (user override) - always wins
+        # 2. Standard annotation property name (rdfs:label, etc.)
+        # 3. Has rdfs:range -> class AND no rdfs:subClassOf
+        #    -> ObjectProperty
+        # 4. Has rdfs:range -> XSD AND no rdfs:subClassOf
+        #    -> DatatypeProperty
+        # 5. Has rdf:type -> user-defined class -> NamedIndividual
+        # 6. Default -> Class (has rdfs:subClassOf, restrictions,
+        #    or nothing)
+        #
+        # Key: rdfs:subClassOf makes it a CLASS even if it has
+        # rdfs:range. This handles ICE classes like doc_title that
+        # have values.
+
+        is_property = False
+        explicit_type = None
+        is_individual = False
+
+        for c in t.get("children", []):
+            if c.get("pred") == "rdf:type":
+                val = (c.get("val") or "").strip()
+                # Check if explicit property type
+                if "Property" in val:
+                    explicit_type = val
+                # Check if rdf:type points to a user-defined class
+                elif _pfx(val) in (None, prefix):
+                    is_individual = True
+
+        # Apply inference rules in order
+        if explicit_type:
+            # User explicitly set the type - use it
+            if "ObjectProperty" in explicit_type:
+                g.add((s, RDF.type, OWL.ObjectProperty))
+                is_property = True
+            elif "DatatypeProperty" in explicit_type:
+                g.add((s, RDF.type, OWL.DatatypeProperty))
+                is_property = True
+            elif "AnnotationProperty" in explicit_type:
+                g.add((s, RDF.type, OWL.AnnotationProperty))
+                is_property = True
+        elif _is_annotation_property(t):
+            g.add((s, RDF.type, OWL.AnnotationProperty))
+            is_property = True
+            logger.debug(
+                "export: Inferred AnnotationProperty for term=%s", tname
+            )
+        elif _is_object_property(t) or _is_object_property_inferred(t):
             g.add((s, RDF.type, OWL.ObjectProperty))
+            is_property = True
+            if _is_object_property_inferred(t):
+                logger.debug(
+                    "export: Inferred ObjectProperty for term=%s "
+                    "(has class range)", tname
+                )
+        elif _is_datatype_property(t):
+            g.add((s, RDF.type, OWL.DatatypeProperty))
+            is_property = True
+            logger.debug(
+                "export: Inferred DatatypeProperty for term=%s "
+                "(has XSD range)", tname
+            )
+        elif is_individual:
+            g.add((s, RDF.type, OWL.NamedIndividual))
+            logger.debug(
+                "export: Typed as NamedIndividual for term=%s "
+                "(has rdf:type->user class)", tname
+            )
         else:
+            # Default: Class
             g.add((s, RDF.type, OWL.Class))
 
         for c in t.get("children", []):
