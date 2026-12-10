@@ -1194,14 +1194,22 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       if(tok){
         winner=cands.find(c=>c.pfx===tok);
       }
-      // 2. Otherwise copy with definition
+      // 2. Foundational ontologies (BFO, CCO, IAO, OBI, PATO, etc.)
+      if(!winner){
+        const PRIORITY=["bfo","iao","obi","ro","pato","uo","cco","ico","go","chebi","pr","cl","uberon","ncbitaxon"];
+        for(const pfx of PRIORITY){
+          winner=cands.find(c=>c.pfx===pfx);
+          if(winner)break;
+        }
+      }
+      // 3. Otherwise with definition
       if(!winner){
         const withDef=cands.filter(c=>
           ONTOS[c.pfx]&&ONTOS[c.pfx].classes&&ONTOS[c.pfx].classes[c.code]&&ONTOS[c.pfx].classes[c.code].d
         );
         if(withDef.length>0)winner=withDef[0];
       }
-      // 3. Otherwise first alphabetically
+      // 4. Otherwise first alphabetically
       if(!winner){
         cands.sort((a,b)=>(a.pfx||"").localeCompare(b.pfx||""));
         winner=cands[0];
@@ -1227,11 +1235,11 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       }
     }else{
       if(prefix && (ONTOS[prefix]||STD_PROPS[prefix])){
-        if(ONTOS[prefix])(ONTOS[prefix].props||[]).forEach(p=>out.push({code:p.c,label:p.l||p.c,pfx:prefix}));
+        if(ONTOS[prefix])(ONTOS[prefix].props||[]).forEach(p=>{const alts=(p.a||"").split("|").map(s=>s.trim()).filter(Boolean);const displayLabel=(p.l&&!/^[A-Z0-9_]+$/.test(p.l))?p.l:(alts[0]||p.c);out.push({code:p.c,label:displayLabel,alts:alts,pfx:prefix});});
         if(STD_PROPS[prefix])STD_PROPS[prefix].forEach(x=>out.push({code:x[0],label:x[1],pfx:prefix}));
         if(H.seenP[prefix]){const auth=ONTOS[prefix]&&(ONTOS[prefix].props||[]).length>0;if(!auth)H.seenP[prefix].forEach(lo=>out.push({code:lo,label:lo,pfx:prefix}));}
       }else{
-        Object.keys(ONTOS).forEach(p=>(ONTOS[p].props||[]).forEach(pr=>out.push({code:pr.c,label:(pr.l||pr.c)+"  \u00b7  "+p,pfx:p})));
+        Object.keys(ONTOS).forEach(p=>(ONTOS[p].props||[]).forEach(pr=>{const alts=(pr.a||"").split("|").map(s=>s.trim()).filter(Boolean);const displayLabel=(pr.l&&!/^[A-Z0-9_]+$/.test(pr.l))?pr.l:(alts[0]||pr.c);out.push({code:pr.c,label:(displayLabel||pr.c)+"  \u00b7  "+p,alts:alts,pfx:p});}));
         Object.keys(STD_PROPS).forEach(p=>STD_PROPS[p].forEach(x=>out.push({code:x[0],label:x[1]+"  \u00b7  "+p,pfx:p})));
         Object.keys(H.seenP||{}).forEach(p=>{const auth=ONTOS[p]&&(ONTOS[p].props||[]).length>0;if(!auth)H.seenP[p].forEach(lo=>out.push({code:lo,label:lo+"  \u00b7  "+p,pfx:p}));});
       }
