@@ -1155,6 +1155,28 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     });
     return res;
   }
+  // Canonical prefix for an IRI, or null when the IRI is not recognised.
+  function extractPrefixFromIRI(iri){
+    // OBO pattern: http://purl.obolibrary.org/obo/BFO_0000176 -> bfo
+    const oboMatch = /\/obo\/([A-Z]+)_/.exec(iri);
+    if(oboMatch) return oboMatch[1].toLowerCase();
+
+    // CCO pattern: https://www.commoncoreontologies.org/ -> cco
+    if(iri.includes('commoncoreontologies.org')) return 'cco';
+
+    // IAO, OBI, etc. - add more patterns as needed
+    const patterns = {
+      'information-artifact-ontology': 'iao',
+      'obi-ontology': 'obi',
+      'w3.org/ns/prov': 'prov',
+      'schema.org': 'schema',
+    };
+    for(const [pattern, pfx] of Object.entries(patterns)){
+      if(iri.includes(pattern)) return pfx;
+    }
+
+    return null;
+  }
   // STEP 1: Deduplicate candidates by full IRI
   function acDedupByIRI(items){
     const byIRI={};
@@ -1213,6 +1235,13 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
       if(!winner){
         cands.sort((a,b)=>(a.pfx||"").localeCompare(b.pfx||""));
         winner=cands[0];
+      }
+      // Use the prefix from the IRI, not the ontology that loaded the term.
+      if(iri && iri !== '__no_iri__' + winner.pfx + '_' + winner.code){
+        const canonPfx = extractPrefixFromIRI(iri);
+        if(canonPfx && ONTOS[canonPfx]){
+          winner.pfx = canonPfx;
+        }
       }
       res.push(winner);
     });
