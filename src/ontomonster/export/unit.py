@@ -25,6 +25,7 @@ import subprocess
 import sys
 from pathlib import Path
 import yaml
+import warnings
 from rdflib import Graph, Namespace, RDF, RDFS, OWL, BNode, Literal, URIRef
 from rdflib.namespace import SKOS, XSD
 
@@ -44,6 +45,15 @@ try:
 except Exception as _e:  # noqa: BLE001  pragma: no cover
     _LINKML = False
     _LINKML_ERR = str(_e)
+
+# Import for warning suppression - only needed if LinkML is installed
+if _LINKML:
+    try:
+        from linkml_runtime.utils.rdf_canonicalize import (
+            RDFCanonicalizationWarning,
+        )
+    except ImportError:
+        RDFCanonicalizationWarning = None
 
 from ontomonster.util.prefixes import (  # noqa: E402
     STD_PREFIXES,
@@ -723,8 +733,18 @@ def _gen(kind: str, schema_path: Path, out_path: Path, timeout: int = 300):
 
     def _run_generator():
         try:
-            gen_text = G(schema_path.as_posix()).serialize()
-            result["text"] = gen_text
+            # Suppress false-positive canonicalization warnings during
+            # SHACL generation. The warning fires when LinkML's internal
+            # N-Triples serialization contains constructs pyoxigraph
+            # rejects, but the rdflib fallback output is valid.
+            # Ref: linkml_runtime.utils.rdf_canonicalize.py:322-333
+            with warnings.catch_warnings():
+                if kind == "shacl" and RDFCanonicalizationWarning is not None:
+                    warnings.filterwarnings(
+                        "ignore", category=RDFCanonicalizationWarning
+                    )
+                gen_text = G(schema_path.as_posix()).serialize()
+                result["text"] = gen_text
         except Exception as e:
             # Broad handler needed: LinkML generators can raise various
             # errors (ValueError, RuntimeError, RDF parse errors, etc).
