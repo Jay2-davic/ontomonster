@@ -1205,17 +1205,18 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     return res;
   }
   function acCandidates(kind,prefix){const out=[];const H=acHarvest();
+    const altsOf=function(a){return Array.isArray(a)?a:(a?String(a).split("|"):[]);};
     if(kind==="val"){
       // The own terms (always offered for references to itself).
       (terms||[]).forEach(t=>{const code=localOf(t.name);out.push({code:code,label:ownLabel(t)||code,alt:_termAltText(t)});});
       if(prefix && ONTOS[prefix]){
         // A specific reference ontology is chosen: use its classes.
-        const o=ONTOS[prefix];Object.keys(o.classes).forEach(c=>out.push({code:c,label:o.classes[c].l||c,pfx:prefix}));
+        const o=ONTOS[prefix];Object.keys(o.classes).forEach(c=>out.push({code:c,label:o.classes[c].l||(altsOf(o.classes[c].a)[0])||c,alts:altsOf(o.classes[c].a),pfx:prefix}));
         if(H.seenV[prefix]){const auth=Object.keys(o.classes).length>0;if(!auth)H.seenV[prefix].forEach(lo=>out.push({code:lo,label:lo,pfx:prefix}));}
       }else{
         // No specific prefix: search the classes across ALL loaded ontologies (many are loaded
         // now).
-        Object.keys(ONTOS).forEach(p=>{const o=ONTOS[p];Object.keys(o.classes).forEach(c=>out.push({code:c,label:(o.classes[c].l||c)+"  \u00b7  "+p,pfx:p}));});
+        Object.keys(ONTOS).forEach(p=>{const o=ONTOS[p];Object.keys(o.classes).forEach(c=>out.push({code:c,label:(o.classes[c].l||altsOf(o.classes[c].a)[0]||c)+"  \u00b7  "+p,alts:altsOf(o.classes[c].a),pfx:p}));});
         Object.keys(H.seenV||{}).forEach(p=>{const auth=ONTOS[p]&&Object.keys(ONTOS[p].classes).length>0;if(!auth)H.seenV[p].forEach(lo=>out.push({code:lo,label:lo+"  \u00b7  "+p,pfx:p}));});
       }
     }else{
@@ -1278,7 +1279,7 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     }
     acChoosing=true;acClose();render();setTimeout(function(){acChoosing=false;},0);
   };
-  function acRender(){acEnsure();if(!acItems.length){acEl.innerHTML='<div class="acempty">no matches \u2014 keep typing</div>';acEl.classList.add("show");acPlace();return;}let s="";acItems.forEach((it,i)=>{const lab=esc(it.label||it.code);const code=(it.code&&it.code!==it.label)?'<span class="acc">'+esc(it.code)+'</span>':"";let altChip="";if(it._altCount&&it._alts&&it._alts.length>0){const firstAlt=it._alts[0];const altLabel=firstAlt.pfx+":"+(firstAlt.code||"");altChip='<span class="acalt" data-i="'+i+'">also '+esc(altLabel)+(it._altCount>1?' +'+it._altCount:' ')+'</span>';}s+='<div class="acrow'+(i===acIdx?' sel':'')+'" data-i="'+i+'"><span class="acl">'+lab+'</span>'+code+altChip+'</div>';});acEl.innerHTML=s;acEl.classList.add("show");acPlace();}
+  function acRender(){acEnsure();if(!acItems.length){acEl.innerHTML='<div class="acempty">no matches \u2014 keep typing</div>';acEl.classList.add("show");acPlace();return;}let s="";acItems.forEach((it,i)=>{const lab=esc(it.label||it.code);const code=(it.code&&it.code!==it.label)?'<span class="acc">'+esc(it.code)+'</span>':"";const altShow=(it.alts||[]).filter(x=>x&&x!==it.label).slice(0,3);const altTxt=altShow.join(', ');const subs=code+(altTxt?(code?' <span class="acc">·</span> ':'')+'<span class="acc">'+esc(altTxt)+'</span>':'');let altChip="";if(it._altCount&&it._alts&&it._alts.length>0){const firstAlt=it._alts[0];const altLabel=firstAlt.pfx+":"+(firstAlt.code||"");altChip='<span class="acalt" data-i="'+i+'">also '+esc(altLabel)+(it._altCount>1?' +'+it._altCount:' ')+'</span>';}s+='<div class="acrow'+(i===acIdx?' sel':'')+'" data-i="'+i+'"><span class="acl">'+lab+'</span>'+subs+altChip+'</div>';});acEl.innerHTML=s;acEl.classList.add("show");acPlace();}
   let acSrvTok=0,acSrvTimer=null;
   function acServer(){if(!acTarget)return;const pfx=acPrefix,kind=acKind,q=(acTarget.value||"").trim();if(!ONTOS[pfx]||!ONTOS[pfx].searchable)return;const tok=++acSrvTok;
     _papi("/api/refsearch?prefix="+encodeURIComponent(pfx)+"&kind="+(kind==="rel"?"prop":"class")+"&q="+encodeURIComponent(q)+"&limit=50").then(d=>{if(tok!==acSrvTok||!acTarget||acPrefix!==pfx)return;const add=(d.results||[]).map(x=>({code:x.code,label:x.label||x.code,lc:(x.label||"").toLowerCase(),cc:(x.code||"").toLowerCase(),pfx:pfx}));const merged=acDedupByIRI(add.concat(acItems));acItems=merged.slice(0,60);if(acIdx<0&&acItems.length)acIdx=0;acRender();}).catch(()=>{});}
