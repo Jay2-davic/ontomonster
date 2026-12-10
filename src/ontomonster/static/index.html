@@ -1160,8 +1160,14 @@ table.gigrid td.glink{box-shadow:inset 0 0 0 2px #D4537E}
     const byIRI={};
     items.forEach(it=>{
       let u=it.iri||"";
-      if(!u&&it.pfx&&ONTOS[it.pfx]&&ONTOS[it.pfx].classes&&ONTOS[it.pfx].classes[it.code]){
-        u=ONTOS[it.pfx].classes[it.code].u||"";
+      if(!u&&it.pfx&&ONTOS[it.pfx]){
+        // Classes first, then properties (props are stored in propByCode).
+        if(ONTOS[it.pfx].classes&&ONTOS[it.pfx].classes[it.code]){
+          u=ONTOS[it.pfx].classes[it.code].u||"";
+        }
+        if(!u&&ONTOS[it.pfx].propByCode&&ONTOS[it.pfx].propByCode[it.code]){
+          u=ONTOS[it.pfx].propByCode[it.code].u||"";
+        }
       }
       if(!u){
         u="__no_iri__"+(it.pfx||"")+"_"+it.code;
